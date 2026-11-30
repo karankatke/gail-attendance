@@ -271,6 +271,23 @@ export function SupervisorMeterWizard({
     }
   };
 
+  const persistRef = useRef(persist);
+  persistRef.current = persist;
+
+  useEffect(() => {
+    const saveOnHide = () => {
+      if (document.visibilityState === "hidden") {
+        void persistRef.current();
+      }
+    };
+    document.addEventListener("visibilitychange", saveOnHide);
+    window.addEventListener("pagehide", saveOnHide);
+    return () => {
+      document.removeEventListener("visibilitychange", saveOnHide);
+      window.removeEventListener("pagehide", saveOnHide);
+    };
+  }, []);
+
   const next = async () => {
     if (saving) return;
     const problem = validateStep();
