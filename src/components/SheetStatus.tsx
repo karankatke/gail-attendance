@@ -113,6 +113,24 @@ export function SheetStatusSummary({ rows }: { rows: MeterFlatRow[] }) {
         .map(([label, count]) => ({ label, count }))
         .sort((a, b) => b.count - a.count)
         .slice(0, 10),
+      appMeterPhotos: sheetRows.filter((r) => r.record?.meter_photo_path).length,
+      appForms: sheetRows.filter((r) => r.record?.form_photo_path).length,
+      missingMeter: sheetRows
+        .filter(
+          (r) =>
+            r.record?.sheet_status?.columns.meter_photo?.status === "done" &&
+            !r.record?.meter_photo_path,
+        )
+        .map((r) => r.flat.flat_number)
+.sort((a, b) => a.localeCompare(b)),
+      missingForm: sheetRows
+        .filter(
+          (r) =>
+            r.record?.sheet_status?.columns.gail_form?.status === "done" &&
+            !r.record?.form_photo_path,
+        )
+        .map((r) => r.flat.flat_number)
+        .sort((a, b) => a.localeCompare(b)),
     };
   }, [sheetRows]);
 
@@ -170,6 +188,30 @@ export function SheetStatusSummary({ rows }: { rows: MeterFlatRow[] }) {
                   </div>
                 ))}
               </div>
+            </div>
+          ) : null}
+
+          <div className="rounded-xl bg-slate-50 p-2.5 text-[11px] text-slate-600">
+            <b>{stats.appMeterPhotos}</b> of {sheetRows.length} meter photos ·{" "}
+            <b>{stats.appForms}</b> of {sheetRows.length} GAIL forms are now in the app.
+          </div>
+
+          {stats.missingMeter.length > 0 || stats.missingForm.length > 0 ? (
+            <div className="rounded-xl bg-amber-50 p-2.5 text-[11px] text-amber-800">
+              <p className="font-semibold">Still to get from a supervisor</p>
+              {stats.missingMeter.length > 0 ? (
+                <p className="mt-1">
+                  <b>Meter photo:</b> {stats.missingMeter.join(", ")}
+                </p>
+              ) : null}
+              {stats.missingForm.length > 0 ? (
+                <p className="mt-1">
+                  <b>GAIL form:</b> {stats.missingForm.join(", ")}
+                </p>
+              ) : null}
+              <p className="mt-1 text-[10px] text-amber-700">
+                The sheet says these were done, but the actual file is not in the app yet.
+              </p>
             </div>
           ) : null}
 
