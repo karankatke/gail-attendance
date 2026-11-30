@@ -260,7 +260,7 @@ export function SupervisorMeterWizard({
       }
       setRemoved({ meter: false, valve: false, form: false });
       setSaveState("saved");
-      window.setTimeout(() => setSaveState("idle"), 1200);
+      window.setTimeout(() => setSaveState("idle"), 2500);
       return { ok: true, row };
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save");
@@ -713,30 +713,41 @@ export function SupervisorMeterWizard({
       </div>
 
       <footer className="fixed inset-x-0 bottom-0 border-t border-slate-200 bg-white px-4 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-3">
-        <div className="mx-auto flex max-w-2xl gap-2">
-          {step > 0 ? (
-            <Button
-              variant="secondary"
-              onClick={() => void goBack()}
-              disabled={saving}
-              className="px-5 py-4 text-base"
-            >
-              Back
-            </Button>
+        <div className="mx-auto max-w-2xl">
+          {error ? (
+            <p className="mb-2 rounded-lg bg-red-50 p-2 text-center text-xs font-medium text-red-700">
+              {error}
+            </p>
+          ) : saveState === "saved" ? (
+            <p className="mb-2 text-center text-xs font-semibold text-emerald-700">
+              Saved — this flat will keep whatever has been entered
+            </p>
           ) : null}
-          <Button
-            onClick={() => void next()}
-            disabled={saving}
-            className="flex-1 py-4 text-base shadow-md"
-          >
-            {saving
-              ? "Saving…"
-              : step === STEPS.length - 1
-                ? complete
-                  ? "Save & finish"
-                  : "Save as pending"
-                : "Next"}
-          </Button>
+          <div className="flex gap-2">
+            {step > 0 ? (
+              <Button
+                variant="secondary"
+                onClick={() => void goBack()}
+                disabled={saving}
+                className="px-5 py-4 text-base"
+              >
+                Back
+              </Button>
+            ) : null}
+            <Button
+              onClick={() => void next()}
+              disabled={saving}
+              className="flex-1 py-4 text-base shadow-md"
+            >
+              {saving
+                ? "Saving…"
+                : step === STEPS.length - 1
+                  ? complete
+                    ? "Save & finish"
+                    : "Save as pending"
+                  : "Next"}
+            </Button>
+          </div>
         </div>
       </footer>
 
