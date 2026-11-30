@@ -132,6 +132,14 @@ function fieldRows(siteName: string, flat: SiteFlat, rec: MeterRecord): [string,
         ? `${(rec.gi_pipe_length_m + rec.mlc_pipe_length_m).toFixed(2)} m (GI + MLC)`
         : "—",
     ],
+    ...(rec.reported_total_piping_m != null
+      ? ([
+          [
+            "Sheet total piping",
+            `${Number(rec.reported_total_piping_m).toFixed(2)} m (GI + MLC)`,
+          ],
+        ] as [string, string][])
+      : []),
     ["Work date", prettyDate(rec.work_date)],
   ];
   if (rec.remarks && rec.remarks.trim()) rows.push(["Remarks", rec.remarks.trim()]);

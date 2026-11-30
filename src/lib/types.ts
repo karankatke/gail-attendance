@@ -183,6 +183,29 @@ export type MeterStatus = "draft" | "done";
 export type MeterSide = "LHS" | "RHS";
 export type MeterPhotoKind = "meter" | "valve" | "form";
 
+export type SheetFieldStatus =
+  | "done"
+  | "missing"
+  | "pending"
+  | "not_allotted"
+  | "anomaly"
+  | "review"
+  | "not_recorded";
+
+export interface SheetField {
+  label: string;
+  value: string | null;
+  status: SheetFieldStatus;
+}
+
+export interface SheetStatus {
+  source: string;
+  status_date: string;
+  contact: string | null;
+  sheet_total_piping_m: number | null;
+  columns: Record<string, SheetField>;
+}
+
 export interface SiteFlat {
   id: string;
   location_id: string;
@@ -218,6 +241,9 @@ export interface MeterRecord {
   meter_photo_path: string | null;
   valve_photo_path: string | null;
   form_photo_path: string | null;
+  reported_total_piping_m: number | null;
+  sheet_status: SheetStatus | null;
+  sheet_source: string | null;
   status: MeterStatus;
   created_by_profile_id: string | null;
   updated_by_profile_id: string | null;

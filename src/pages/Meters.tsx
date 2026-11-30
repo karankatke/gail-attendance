@@ -7,6 +7,11 @@ import { FlatEditForm } from "../components/FlatEditForm";
 import { MeterRecordForm } from "../components/MeterRecordForm";
 import { DownloadIcon, ShareIcon } from "../components/icons";
 import {
+  SheetChecklist,
+  SheetStatusSummary,
+  sheetStatusBadge,
+} from "../components/SheetStatus";
+import {
   METER_FIELD_TOTAL,
   flatSort,
   formatMeters,
@@ -266,6 +271,8 @@ function SiteMeters({
         ← All sites
       </button>
 
+      <SheetStatusSummary rows={rows} />
+
       <Card className="space-y-2 p-3">
         <div className="flex items-center justify-between gap-2">
           <div>
@@ -396,6 +403,7 @@ function OwnerRow({
   const [open, setOpen] = useState(false);
   const progress = meterProgress(row.record);
   const tone = progressTone(progress.pct, !!row.record);
+  const sheetBadge = sheetStatusBadge(row.record?.sheet_status);
 
   return (
     <Card className={`overflow-hidden border-l-4 ${tone.border}`}>
@@ -411,11 +419,18 @@ function OwnerRow({
             </p>
             <p className="text-xs text-slate-400">BP {row.flat.bp_number ?? "—"}</p>
           </div>
-          <span
-            className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-bold ${tone.badge}`}
-          >
-            {progress.pct}%
-          </span>
+          <div className="shrink-0 text-right">
+            <span
+              className={`inline-block rounded-full px-2 py-0.5 text-xs font-bold ${tone.badge}`}
+            >
+              {progress.pct}%
+            </span>
+            {sheetBadge ? (
+              <p className={`mt-1 text-[9px] font-semibold ${sheetBadge.text}`}>
+                {sheetBadge.label}
+              </p>
+            ) : null}
+          </div>
         </div>
         <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
           <div
@@ -530,6 +545,9 @@ function MeterViewer({
                 label="Tower / floor"
                 value={`${row.flat.tower ?? "—"} · ${row.flat.floor ?? "—"}`}
               />
+              {rec?.sheet_status?.contact ? (
+                <InfoRow label="Contact (sheet)" value={rec.sheet_status.contact} />
+              ) : null}
             </div>
           </div>
         </div>
@@ -588,6 +606,12 @@ function MeterViewer({
                   value={totalPiping(rec) != null ? formatMeters(totalPiping(rec)) : "—"}
                   strong
                 />
+                {rec.reported_total_piping_m != null ? (
+                  <InfoRow
+                    label="Sheet total piping"
+                    value={`${Number(rec.reported_total_piping_m).toFixed(2)} m (GI + MLC)`}
+                  />
+                ) : null}
                 <InfoRow label="Work date" value={rec.work_date} />
                 {recordedBy ? (
                   <InfoRow
@@ -615,6 +639,8 @@ function MeterViewer({
                   </Button>
                 </div>
               ) : null}
+
+              {rec.sheet_status ? <SheetChecklist sheet={rec.sheet_status} /> : null}
 
               <div className="rounded-xl border border-brand-100 bg-brand-50/50 p-3">
                 <p className="text-[10px] font-semibold uppercase tracking-wide text-brand-700">
@@ -675,11 +701,9 @@ function MeterViewer({
           </div>
         )}
 
-        {row.flat.source === "manual" ? (
-          <Button variant="secondary" onClick={() => setEditOpen(true)} className="w-full text-xs">
-            Edit flat details
-          </Button>
-        ) : null}
+        <Button variant="secondary" onClick={() => setEditOpen(true)} className="w-full text-xs">
+          Edit flat details
+        </Button>
       </div>
 
       {editOpen ? (

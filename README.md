@@ -57,6 +57,10 @@ No app to install — it's just a website; add it to the home screen if you like
     app on the flat row and the flat viewer.
   - **Internal record** — the owner-only **full site PDF** (every detail and photo, one flat per page)
     and **tower PDFs**, which unlock only when every flat in that tower is complete.
+  - **Legacy sheet status** — where an older colour-coded status sheet was imported (for example
+    Arvind Sporcia), the owner site page keeps the sheet's own flags: anomaly, pending, missing,
+    not allotted, review and no-flags counts, the most common gaps, and each flat's full sheet
+    checklist inside its popup. This is separate from the app's own completion percentage.
   - Every download action has a **download icon**, and the meter photo has a **Share** action for
     WhatsApp and other apps. The back button closes the open form or site one step at a time instead
     of leaving the app. Deleting a record asks for confirmation and lists what will be removed.
