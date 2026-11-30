@@ -27,12 +27,6 @@ export function MeterDetailsPage() {
     return locations.filter((l) => l.active && ids.has(l.id));
   }, [flats, locations]);
 
-  useEffect(() => {
-    if (siteId) return;
-    if (sitesWithFlats.length) setSiteId(sitesWithFlats[0].id);
-    else if (locations.length) setSiteId(locations.filter((l) => l.active)[0]?.id ?? locations[0].id);
-  }, [siteId, sitesWithFlats, locations]);
-
   const siteName = locations.find((l) => l.id === siteId)?.name ?? "";
 
   const recordByFlat = useMemo(() => {
@@ -49,6 +43,7 @@ export function MeterDetailsPage() {
   }, [flats, siteId, recordByFlat]);
 
   const doneCount = rows.filter((r) => isRecordComplete(r.record)).length;
+  const startedCount = rows.filter((r) => r.record).length;
   const visible = rows.filter((r) => {
     if (filter === "done") return isRecordComplete(r.record);
     if (filter === "pending") return !isRecordComplete(r.record);
@@ -66,6 +61,31 @@ export function MeterDetailsPage() {
     return m;
   }, [flats, recordByFlat]);
 
+  const startedBySite = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const f of flats) {
+      if (!f.active) continue;
+      if (recordByFlat.has(f.id)) {
+        m.set(f.location_id, (m.get(f.location_id) ?? 0) + 1);
+      }
+    }
+    return m;
+  }, [flats, recordByFlat]);
+
+  useEffect(() => {
+    if (siteId || recLoading) return;
+    if (sitesWithFlats.length) {
+      const best = [...sitesWithFlats].sort(
+        (a, b) =>
+          (startedBySite.get(b.id) ?? 0) - (startedBySite.get(a.id) ?? 0) ||
+          a.name.localeCompare(b.name),
+      )[0];
+      setSiteId((startedBySite.get(best.id) ?? 0) > 0 ? best.id : sitesWithFlats[0].id);
+    } else if (locations.length) {
+      setSiteId(locations.filter((l) => l.active)[0]?.id ?? locations[0].id);
+    }
+  }, [siteId, sitesWithFlats, locations, startedBySite, recLoading]);
+
   if (flatsLoading || recLoading) return <Spinner />;
 
   return (
@@ -75,10 +95,11 @@ export function MeterDetailsPage() {
           <select value={siteId} onChange={(e) => setSiteId(e.target.value)} className={inputClass}>
             {locations.filter((l) => l.active).map((l) => {
               const pending = pendingBySite.get(l.id) ?? 0;
+              const started = startedBySite.get(l.id) ?? 0;
               return (
                 <option key={l.id} value={l.id}>
                   {l.name}
-                  {pending ? ` (${pending} pending)` : ""}
+                  {started ? ` (${started} started)` : pending ? ` (${pending} pending)` : ""}
                 </option>
               );
             })}
@@ -86,7 +107,7 @@ export function MeterDetailsPage() {
         </Field>
         <div>
           <div className="mb-1 flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Meter details recorded</span>
+            <span>Complete records</span>
             <span>
               {doneCount} of {rows.length}
             </span>
@@ -97,8 +118,11 @@ export function MeterDetailsPage() {
               style={{ width: rows.length ? `${(doneCount / rows.length) * 100}%` : "0%" }}
             />
           </div>
+          <p className="mt-1 text-[11px] text-slate-400">
+            {startedCount} started · {doneCount} complete · {rows.length - startedCount} not started
+          </p>
           {rows.length - doneCount > 0 ? (
-            <p className="mt-1 text-[11px] text-slate-400">
+            <p className="text-[11px] text-slate-400">
               {rows.length - doneCount} flat{rows.length - doneCount === 1 ? "" : "s"} with missing
               details
             </p>

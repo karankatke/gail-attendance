@@ -109,6 +109,7 @@ export function MetersPage() {
       {siteIds.map((id) => {
         const name = locations.find((l) => l.id === id)?.name ?? "Site";
         const siteFlats = flatsBySite.get(id) ?? [];
+        const started = siteFlats.filter((f) => recordByFlat.has(f.id)).length;
         const done = siteFlats.filter((f) => isRecordComplete(recordByFlat.get(f.id) ?? null)).length;
         const pct = siteFlats.length ? (done / siteFlats.length) * 100 : 0;
         return (
@@ -117,14 +118,14 @@ export function MetersPage() {
               <div className="flex items-center justify-between gap-3">
                 <p className="font-semibold text-slate-900">{name}</p>
                 <span className="text-sm font-semibold text-slate-500">
-                  {done} / {siteFlats.length}
+                  {done} / {siteFlats.length} complete
                 </span>
               </div>
               <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100">
                 <div className="h-full rounded-full bg-brand-600 transition-all" style={{ width: `${pct}%` }} />
               </div>
               <p className="mt-1.5 text-xs text-slate-400">
-                {siteFlats.length - done} pending · tap to view
+                {started} started · {siteFlats.length - started} not started
               </p>
             </button>
           </Card>
