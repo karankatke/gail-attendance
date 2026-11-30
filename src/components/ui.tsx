@@ -70,15 +70,21 @@ export function Modal({
   title,
   children,
   onClose,
+  wide,
 }: {
   title: string;
   children: ReactNode;
   onClose: () => void;
+  wide?: boolean;
 }) {
   useBackLayer(true, onClose);
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center">
-      <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-5 sm:rounded-3xl">
+      <div
+        className={`max-h-[90vh] w-full ${
+          wide ? "max-w-3xl" : "max-w-md"
+        } overflow-y-auto rounded-t-3xl bg-white p-5 sm:rounded-3xl`}
+      >
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-lg font-bold text-slate-900">{title}</h2>
           <button onClick={onClose} className="rounded-full p-2 text-slate-400 active:bg-slate-100" aria-label="Close">

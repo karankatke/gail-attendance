@@ -121,6 +121,29 @@ export function missingMeterFields(rec: Partial<MeterRecord> | null): string[] {
   return out;
 }
 
+/** Total required meter fields used for the per-flat completion indicator. */
+export const METER_FIELD_TOTAL = 9;
+
+/** How much of the flat's meter record is filled: 0–9 fields and a percentage. */
+export function meterProgress(rec: MeterRecord | null): {
+  done: number;
+  total: number;
+  pct: number;
+  missing: string[];
+} {
+  if (!rec) {
+    return { done: 0, total: METER_FIELD_TOTAL, pct: 0, missing: [] };
+  }
+  const missing = missingMeterFields(rec);
+  const done = Math.max(0, METER_FIELD_TOTAL - missing.length);
+  return {
+    done,
+    total: METER_FIELD_TOTAL,
+    pct: Math.round((done / METER_FIELD_TOTAL) * 100),
+    missing,
+  };
+}
+
 export function formatMeters(m: number | null): string {
   if (m == null) return "—";
   return `${m.toFixed(2)} m`;

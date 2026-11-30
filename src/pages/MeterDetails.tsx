@@ -5,7 +5,7 @@ import { SupervisorMeterWizard } from "../components/SupervisorMeterWizard";
 import { useTable } from "../hooks/useTable";
 import { useAuth } from "../context/AuthContext";
 import { addSiteFlat } from "../lib/db";
-import { flatSort, isRecordComplete, missingMeterFields } from "../lib/meters";
+import { flatSort, isRecordComplete, meterProgress, missingMeterFields, METER_FIELD_TOTAL } from "../lib/meters";
 import type { MeterRecord, MeterFlatRow, SiteFlat, WorkLocation } from "../lib/types";
 
 type Filter = "pending" | "done" | "all";
@@ -44,6 +44,13 @@ export function MeterDetailsPage() {
 
   const doneCount = rows.filter((r) => isRecordComplete(r.record)).length;
   const startedCount = rows.filter((r) => r.record).length;
+  const overallPct = rows.length
+    ? Math.round(
+        (rows.reduce((sum, r) => sum + meterProgress(r.record).done, 0) /
+          (rows.length * METER_FIELD_TOTAL)) *
+          100,
+      )
+    : 0;
   const visible = rows.filter((r) => {
     if (filter === "done") return isRecordComplete(r.record);
     if (filter === "pending") return !isRecordComplete(r.record);
@@ -107,15 +114,13 @@ export function MeterDetailsPage() {
         </Field>
         <div>
           <div className="mb-1 flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Complete records</span>
-            <span>
-              {doneCount} of {rows.length}
-            </span>
+            <span>Overall completion</span>
+            <span>{overallPct}%</span>
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-slate-100">
             <div
               className="h-full rounded-full bg-brand-600 transition-all"
-              style={{ width: rows.length ? `${(doneCount / rows.length) * 100}%` : "0%" }}
+              style={{ width: `${overallPct}%` }}
             />
           </div>
           <p className="mt-1 text-[11px] text-slate-400">

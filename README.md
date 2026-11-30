@@ -43,11 +43,14 @@ No app to install — it's just a website; add it to the home screen if you like
   never lost; reopening resumes at the first incomplete step. Meter number is free text, exactly as
   printed. Flats a supervisor adds by hand can be **edited or deleted**, as long as no meter record
   exists. The owner meter list marks partial records **Incomplete** and lists the **pending fields**,
-  and the owner can **edit or complete any meter record**. Every record shows **Recorded by** and,
-  after a change, **Last edited by** with the date and time. The filled GAIL paper form is captured
-  with a full-screen **document scanner** that always shows a **four-corner check** with full-page
-  guidance, large adjustable corners, magnifier and nudge controls before straightening; detection
-  pre-fills the corners, and the page can be adjusted or retaken.
+  and the owner can **edit or complete any meter record**. The owner's site view keeps each flat card
+  light — flat number, consumer and BP — with a **completion health bar and percentage**; tapping the
+  card opens the full record with the large meter photo, all readings, who recorded/edited it, the
+  pending list and the PDF actions. Every record shows **Recorded by** and, after a change, **Last
+  edited by** with the date and time. The filled GAIL paper form is captured with a full-screen
+  **document scanner** that always shows a **four-corner check** with full-page guidance, large
+  adjustable corners, magnifier and nudge controls before straightening; detection pre-fills the
+  corners, and the page can be adjusted or retaken.
   - **For GAIL upload** — two separate per-flat PDFs, available as soon as the photo exists. The
     **meter photo PDF** is the **photo alone, full page, under 1 MB** (no headings or details). The
     **GAIL form PDF** is the scanned form. GI, MLC and **total piping = GI + MLC** stay visible in the
