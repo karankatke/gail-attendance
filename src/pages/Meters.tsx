@@ -381,10 +381,14 @@ function OwnerRow({
             ) : null}
             <span
               className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                done ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"
+                done
+                  ? "bg-emerald-50 text-emerald-700"
+                  : rec
+                    ? "bg-amber-50 text-amber-700"
+                    : "bg-slate-100 text-slate-500"
               }`}
             >
-              {done ? "Done" : "Pending"}
+              {done ? "Done" : rec ? "Incomplete" : "Not started"}
             </span>
           </div>
           {rec ? (
@@ -412,22 +416,10 @@ function OwnerRow({
               BP {row.flat.bp_number ?? "—"} · not started
             </p>
           )}
-          {!done && missing.length > 0 ? (
-            <div className="mt-1 flex flex-wrap gap-1">
-              {missing.slice(0, 2).map((m) => (
-                <span
-                  key={m}
-                  className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700"
-                >
-                  {m}
-                </span>
-              ))}
-              {missing.length > 2 ? (
-                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">
-                  +{missing.length - 2}
-                </span>
-              ) : null}
-            </div>
+          {rec && !done && missing.length > 0 ? (
+            <p className="mt-1 text-xs font-medium text-amber-700">
+              Pending: {missing.join(", ")}
+            </p>
           ) : null}
         </div>
       </button>
@@ -593,9 +585,15 @@ function MeterViewer({
             </div>
 
             {!isRecordComplete(rec) ? (
-              <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-800">
-                Missing: {missingMeterFields(rec).join(", ")}
-              </p>
+              <div className="rounded-xl bg-amber-50 p-3">
+                <p className="text-sm font-bold text-amber-800">Incomplete record</p>
+                <p className="mt-0.5 text-xs font-medium text-amber-700">
+                  Pending: {missingMeterFields(rec).join(", ")}
+                </p>
+                <Button onClick={onEdit} className="mt-2 w-full text-xs">
+                  Complete missing details
+                </Button>
+              </div>
             ) : null}
 
             <div className="rounded-xl border border-brand-100 bg-brand-50/50 p-3">
@@ -659,7 +657,7 @@ function MeterViewer({
             </div>
 
             <Button variant="secondary" onClick={onEdit} className="w-full text-xs">
-              Edit meter details
+              {isRecordComplete(rec) ? "Edit meter details" : "Complete missing details"}
             </Button>
           </>
         ) : (

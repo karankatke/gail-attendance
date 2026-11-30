@@ -37,16 +37,17 @@ No app to install — it's just a website; add it to the home screen if you like
   with **bata given today**, **spent today** and the lunch/travel/material/other split. Each
   supervisor card has **Give bata**, so cash can be recorded from Home without opening Reports.
   Below that, only the sites marked for the day are listed, with each worker and who marked them.
-- **Meter details**: per flat (from a pre-loaded flat list) a supervisor captures the **meter number**
-  (free text, exactly as printed) and **initial meter reading**, meter make, work date, remarks and two
-  photos (meter, stove) — each photo can be taken with the camera or uploaded from the gallery — sees a
-  done/pending progress bar, and can view or download PDFs. Flats a supervisor adds by hand can be
-  **edited or deleted**, as long as no meter record exists; the owner can do the same from the owner
-  meter view. The owner can also **edit or complete any meter record**, including a missing meter
-  number or form scan. Every record shows **Recorded by** and, after a change, **Last edited by** with
-  the date and time, so supervisor and owner edits are tagged. The filled GAIL paper form is captured
-  with a full-screen **document scanner** (auto edge detection, optional corner correction,
-  colour/grey/B&W cleanup) and is required before a flat is marked done.
+- **Meter details**: supervisors record each flat through a **step-by-step wizard** — Meter,
+  Make &amp; side, Piping, Meter photo, Stove photo, GAIL form, Review. Each step is one screen with
+  large controls, and the record is **saved as a draft as steps advance**, so partial information is
+  never lost; reopening resumes at the first incomplete step. Meter number is free text, exactly as
+  printed. Flats a supervisor adds by hand can be **edited or deleted**, as long as no meter record
+  exists. The owner meter list marks partial records **Incomplete** and lists the **pending fields**,
+  and the owner can **edit or complete any meter record**. Every record shows **Recorded by** and,
+  after a change, **Last edited by** with the date and time. The filled GAIL paper form is captured
+  with a full-screen **document scanner** that always shows a **four-corner check** with full-page
+  guidance, large adjustable corners, magnifier and nudge controls before straightening; detection
+  pre-fills the corners, and the page can be adjusted or retaken.
   - **For GAIL upload** — two separate per-flat PDFs, available as soon as the photo exists. The
     **meter photo PDF** is the **photo alone, full page, under 1 MB** (no headings or details). The
     **GAIL form PDF** is the scanned form. GI, MLC and **total piping = GI + MLC** stay visible in the

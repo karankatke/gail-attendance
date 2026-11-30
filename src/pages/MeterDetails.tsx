@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Button, Card, Empty, Field, Modal, Spinner, inputClass } from "../components/ui";
 import { FlatEditForm as EditFlatForm } from "../components/FlatEditForm";
-import { MeterRecordForm } from "../components/MeterRecordForm";
+import { SupervisorMeterWizard } from "../components/SupervisorMeterWizard";
 import { useTable } from "../hooks/useTable";
 import { useAuth } from "../context/AuthContext";
 import { addSiteFlat } from "../lib/db";
@@ -143,12 +143,16 @@ export function MeterDetailsPage() {
       )}
 
       {editing && profile ? (
-        <MeterRecordForm
+        <SupervisorMeterWizard
+          key={editing.id}
           siteName={siteName}
           flat={editing}
           record={recordByFlat.get(editing.id) ?? null}
           profileId={profile.id}
-          onClose={() => setEditing(null)}
+          onClose={async () => {
+            setEditing(null);
+            await refetch();
+          }}
           onSaved={async () => {
             setEditing(null);
             await refetch();

@@ -37,6 +37,7 @@ export function DocumentScanner({
   const filteredRef = useRef<HTMLCanvasElement | null>(null);
   const initCornersRef = useRef<CornerPoints | null>(null);
   const scanicRef = useRef<typeof import("scanic") | null>(null);
+  const editorRef = useRef<CornerEditor | null>(null);
 
   const getScanic = useCallback(async () => {
     if (!scanicRef.current) scanicRef.current = await import("scanic");
@@ -88,21 +89,40 @@ export function DocumentScanner({
     setError(null);
     try {
       const { scanDocument } = await getScanic();
-      const res = await scanDocument(canvas, {
+      let res = await scanDocument(canvas, {
         mode: "detect",
         detector,
         maxProcessingDimension: 1600,
+        ...(detector === "ml" ? { ml: { modelFetchTimeoutMs: 15000 } } : {}),
       });
+      if (!res.success && detector === "classical") {
+        setMessage("Trying a stronger page detection…");
+        try {
+          const better = await scanDocument(canvas, {
+            mode: "detect",
+            detector: "ml",
+            maxProcessingDimension: 1600,
+            ml: { modelFetchTimeoutMs: 15000 },
+          });
+          if (better.success && better.corners) res = better;
+        } catch {
+          // keep the classical result
+        }
+      }
       setConfidence(typeof res.confidence === "number" ? res.confidence : null);
       if (!res.success || !res.corners) {
         initCornersRef.current = insetQuad(canvas);
         setMessage(null);
-        setError("Couldn't find the page edges — drag the corners to fit the form.");
+        setError(
+          "Couldn't find the page edges — drag the four corners to fit the whole form.",
+        );
         setStage("adjust");
         return;
       }
       initCornersRef.current = res.corners;
-      await extractWith(canvas, res.corners);
+      setMessage(null);
+      setError(null);
+      setStage("adjust");
     } catch (e) {
       initCornersRef.current = insetQuad(canvas);
       setConfidence(null);
@@ -147,18 +167,26 @@ export function DocumentScanner({
           container: host,
           image: source,
           corners: initCornersRef.current ?? insetQuad(source),
-          magnifier: { enabled: true, zoom: 2, size: 110 },
+          magnifier: { enabled: true, zoom: 2.5, size: 120 },
           nudges: { enabled: true, steps: [1, 5] },
-          theme: { accent: "#14b8a6" },
+          toolbar: { enabled: false },
+          handleHitArea: 56,
+          theme: {
+            accent: "#14b8a6",
+            handleSize: 30,
+            handleHit: 56,
+            mask: "rgba(2, 6, 23, 0.58)",
+          },
           onChange: (c) => {
             initCornersRef.current = c;
           },
-          onCancel: () => onClose(),
+          onCancel: () => reset(),
           onConfirm: (c) => {
             initCornersRef.current = c;
             void extractWith(source, c);
           },
         });
+        editorRef.current = editor;
       } catch (e) {
         if (!cancelled) {
           setError(e instanceof Error ? e.message : "Could not start the corner editor.");
@@ -169,6 +197,7 @@ export function DocumentScanner({
     return () => {
       cancelled = true;
       editor?.destroy();
+      editorRef.current = null;
       host.innerHTML = "";
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -228,6 +257,16 @@ export function DocumentScanner({
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-2">
+        {stage === "pick" || stage === "adjust" || stage === "preview" ? (
+          <p className="mb-2 text-center text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+            {stage === "pick"
+              ? "Step 1 of 3 · Photo"
+              : stage === "adjust"
+                ? "Step 2 of 3 · Corners"
+                : "Step 3 of 3 · Preview"}
+          </p>
+        ) : null}
+
         {error ? (
           <p className="mb-2 rounded-xl bg-amber-500/15 p-2.5 text-xs text-amber-200">{error}</p>
         ) : null}
@@ -245,8 +284,8 @@ export function DocumentScanner({
               </svg>
             </div>
             <p className="max-w-xs text-sm leading-relaxed text-slate-300">
-              Lay the filled GAIL form on a flat surface and photograph the whole page. It will be
-              straightened automatically.
+              Lay the filled GAIL form on a flat, dark surface. Keep all four corners inside the
+              photo. You will check the corners next before straightening.
             </p>
           </div>
         ) : null}
@@ -260,11 +299,30 @@ export function DocumentScanner({
 
         {stage === "adjust" ? (
           <>
-            <p className="mb-2 text-center text-xs text-slate-400">
-              Drag the four corners to the edges of the form.
-              {confidence != null ? ` Auto-detect ${Math.round(confidence * 100)}%.` : ""}
-            </p>
-            <div ref={editorHost} className="relative w-full overflow-hidden rounded-xl bg-slate-900" style={{ minHeight: 420 }} />
+            <div className="mb-3 rounded-2xl bg-white/10 p-3">
+              <div className="flex items-center gap-3">
+                <div className="relative h-14 w-11 shrink-0 rounded border-2 border-dashed border-teal-300/80">
+                  <span className="absolute -left-1 -top-1 h-2.5 w-2.5 rounded-full bg-teal-300" />
+                  <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-teal-300" />
+                  <span className="absolute -bottom-1 -left-1 h-2.5 w-2.5 rounded-full bg-teal-300" />
+                  <span className="absolute -bottom-1 -right-1 h-2.5 w-2.5 rounded-full bg-teal-300" />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-white">Check the four corners</p>
+                  <p className="mt-0.5 text-[11px] leading-relaxed text-slate-300">
+                    Drag each dot to the corner of the paper. Keep the whole form inside the box.
+                    {confidence != null
+                      ? ` Auto-detect ${Math.round(confidence * 100)}%.`
+                      : ""}
+                  </p>
+                </div>
+              </div>
+            </div>
+            <div
+              ref={editorHost}
+              className="relative w-full overflow-hidden rounded-xl bg-slate-900"
+              style={{ height: "calc(100dvh - 330px)", minHeight: 330 }}
+            />
           </>
         ) : null}
 
@@ -294,19 +352,35 @@ export function DocumentScanner({
         ) : null}
 
         {stage === "adjust" ? (
-          <div className="flex gap-2">
-            <button
-              onClick={skipScan}
-              className="flex-1 rounded-xl bg-white/10 py-2.5 text-xs font-semibold text-white active:bg-white/20"
-            >
-              Use photo as-is
-            </button>
-            <button
-              onClick={() => source && detect(source, "ml")}
-              className="flex-1 rounded-xl bg-white/10 py-2.5 text-xs font-semibold text-white active:bg-white/20"
-            >
-              Better detection
-            </button>
+          <div className="space-y-2">
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={reset}
+                className="rounded-xl bg-white/10 py-3 text-sm font-semibold text-white active:bg-white/20"
+              >
+                Retake
+              </button>
+              <button
+                onClick={() => editorRef.current?.confirm()}
+                className="rounded-xl bg-brand-600 py-3 text-sm font-semibold text-white active:bg-brand-700"
+              >
+                Use these corners
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={skipScan}
+                className="rounded-xl bg-white/10 py-2.5 text-xs font-semibold text-white active:bg-white/20"
+              >
+                Skip straightening
+              </button>
+              <button
+                onClick={() => source && detect(source, "ml")}
+                className="rounded-xl bg-white/10 py-2.5 text-xs font-semibold text-white active:bg-white/20"
+              >
+                Detect again
+              </button>
+            </div>
           </div>
         ) : null}
 
