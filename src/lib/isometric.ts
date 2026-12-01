@@ -354,29 +354,32 @@ interface GridSpec {
 }
 
 function gridSpecFor(scale: number): GridSpec {
-  let squareM = 0.02;
-  let squarePx = squareM * scale;
+  let fineM = 0.01;
+  let boldM = 0.05;
+  let boldPx = boldM * scale;
   let guard = 0;
-  while (squarePx < 3.5 && guard < 8) {
-    squareM *= 2;
-    squarePx = squareM * scale;
+  while (boldPx < 3.5 && guard < 8) {
+    fineM *= 2;
+    boldM *= 2;
+    boldPx = boldM * scale;
     guard += 1;
   }
   return {
-    minorM: squareM,
-    majorM: squareM * 5,
-    minorPx: squarePx,
-    majorPx: squarePx * 5,
+    minorM: fineM,
+    majorM: boldM,
+    minorPx: fineM * scale,
+    majorPx: boldPx,
   };
 }
 
-/** Small lengths keep a detailed scale; runs over 1 m are compressed. */
+/** Small lengths get a minimum visual length; runs over 1 m are compressed. */
 function visualMetres(real: number): number {
   const detailLimit = 1;
   const compression = 0.35;
-  return real <= detailLimit
-    ? real
-    : detailLimit + (real - detailLimit) * compression;
+  const minVisual = 0.15;
+  const detail =
+    real <= detailLimit ? real : detailLimit + (real - detailLimit) * compression;
+  return Math.max(minVisual, detail);
 }
 
 function gridMarkup(
@@ -414,8 +417,10 @@ function gridMarkup(
     );
   };
 
-  lines(grid.minorPx, Math.max(0.45, f * 0.014), 0.22);
-  lines(grid.majorPx, Math.max(0.8, f * 0.025), 0.32);
+  if (grid.minorPx >= 10) {
+    lines(grid.minorPx, Math.max(0.45, f * 0.014), 0.14);
+  }
+  lines(grid.majorPx, Math.max(0.8, f * 0.025), 0.35);
   return parts.join("");
 }
 
@@ -1073,9 +1078,7 @@ export function isometricSvg(drawing: IsometricDrawing, opts: IsoSvgOptions): st
       text(
         W * 0.02,
         totalY - Math.max(12, f * 1.05),
-        `GI square = ${formatUnit(grid.minorM)} m · bold = ${formatUnit(
-          grid.majorM,
-        )} m`,
+        `GI bold square = ${formatUnit(grid.majorM)} m`,
         scaleSize,
         "#475569",
         halo(scaleSize),
