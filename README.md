@@ -55,13 +55,17 @@ No app to install — it's just a website; add it to the home screen if you like
   adjustable corners, magnifier and nudge controls before straightening; detection pre-fills the
   corners, and the page can be adjusted or retaken.
   - **Pipe drawing &amp; job card** — the meter is drawn with two small top ports at its edges
-    (**GI** on the left, **MLC** on the right), and measurement starts at the port tips. Tap the six
+    (**GI** on the left, **MLC** on the right). The drawing stays **frozen at the top** of the
+    screen (with the GI/MLC totals and tabs) while the fittings, direction pad and Flow list scroll
+    underneath, so adding a turn never moves the picture. Tap the six
     isometric directions (**UP/DH**, **LEFT/R**, **IN/OUT**) for every GI turn and enter that turn's
     length. **GI is measured turn by turn.** The MLC is a flexible pipe: tap its directions only,
     each tap moves the red line one constant step, and enter the **single final MLC length** at the
     end. Both runs are drawn on the **same isometric graph**; the MLC is labelled schematic. The
-    drawing is schematic, not a scale drawing: very short GI turns get a minimum visual length and
-    long runs are compressed, so the turns near the meter stay clear and never overlap. The
+    drawing is schematic, not a scale drawing: very short GI turns get a minimum visual length,
+    long runs are compressed, and the meter is placed on whichever side keeps the pipe clear, so the
+    turns, lengths, fittings and meter never overlap. A regulator placed at the start sits on a
+    short lead from the port and the measured run begins at the regulator, not the bare port. The
     measurement is written on every turn; the light isometric grid is only a visual guide. A
     tappable fittings row adds a **regulator, service regulator (SR), isolation valve, appliance
     valve, union, wall or stove** at the end, and every joint in the **Flow** list has an **Add

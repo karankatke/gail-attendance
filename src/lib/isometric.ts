@@ -263,8 +263,6 @@ const METER_H = 0.62;
 const PORT_W = 0.08;
 const PORT_H = 0.14;
 const PORT_X = METER_W / 2 - PORT_W / 2;
-const METER_TOP = -METER_H / 2;
-const PORT_TIP = METER_TOP - PORT_H;
 
 const INK = "#0f172a";
 const RED = "#dc2626";
@@ -560,37 +558,47 @@ function itemSymbolMarkup(
   return parts.join("");
 }
 
-function meterMarkup(x: number, y: number, scale: number, f: number): string {
+function meterMarkup(
+  x: number,
+  y: number,
+  scale: number,
+  f: number,
+  flipped = false,
+): string {
   const w = METER_W * scale;
   const h = METER_H * scale;
   const pw = Math.max(4, PORT_W * scale);
   const leftX = x - PORT_X * scale;
   const rightX = x + PORT_X * scale;
-  const top = y + METER_TOP * scale;
-  const tip = y + PORT_TIP * scale;
+  const bodyTop = y - h / 2;
+  const bodyBottom = y + h / 2;
+  const edgeY = flipped ? bodyBottom : bodyTop;
+  const tipY = flipped ? bodyBottom + PORT_H * scale : bodyTop - PORT_H * scale;
+  const portY = Math.min(edgeY, tipY);
+  const portH = Math.abs(tipY - edgeY);
   const sw = Math.max(1.4, f * 0.12);
   const labelSize = Math.min(f * 0.7, w * 0.2);
   const portSize = Math.min(f * 0.45, w * 0.13);
 
   const parts: string[] = [];
   parts.push(
-    `<rect x="${(x - w / 2).toFixed(1)}" y="${(y - h / 2).toFixed(1)}" width="${w.toFixed(
+    `<rect x="${(x - w / 2).toFixed(1)}" y="${bodyTop.toFixed(1)}" width="${w.toFixed(
       1,
     )}" height="${h.toFixed(1)}" rx="${(f * 0.16).toFixed(1)}" fill="#ffffff" stroke="${INK}" stroke-width="${(
       sw * 1.25
     ).toFixed(1)}"/>`,
   );
   parts.push(
-    `<rect x="${(leftX - pw / 2).toFixed(1)}" y="${tip.toFixed(1)}" width="${pw.toFixed(
+    `<rect x="${(leftX - pw / 2).toFixed(1)}" y="${portY.toFixed(1)}" width="${pw.toFixed(
       1,
-    )}" height="${(top - tip).toFixed(1)}" fill="#ffffff" stroke="${INK}" stroke-width="${sw.toFixed(
+    )}" height="${portH.toFixed(1)}" fill="#ffffff" stroke="${INK}" stroke-width="${sw.toFixed(
       1,
     )}"/>`,
   );
   parts.push(
-    `<rect x="${(rightX - pw / 2).toFixed(1)}" y="${tip.toFixed(1)}" width="${pw.toFixed(
+    `<rect x="${(rightX - pw / 2).toFixed(1)}" y="${portY.toFixed(1)}" width="${pw.toFixed(
       1,
-    )}" height="${(top - tip).toFixed(1)}" fill="#ffffff" stroke="${INK}" stroke-width="${sw.toFixed(
+    )}" height="${portH.toFixed(1)}" fill="#ffffff" stroke="${INK}" stroke-width="${sw.toFixed(
       1,
     )}"/>`,
   );
@@ -598,10 +606,11 @@ function meterMarkup(x: number, y: number, scale: number, f: number): string {
     text(x, y + labelSize * 0.36, "MTR", labelSize, INK, `text-anchor="middle" font-weight="700"`),
   );
   if (w > f * 2.4) {
+    const labY = flipped ? bodyBottom - portSize * 0.55 : bodyTop + portSize * 1.4;
     parts.push(
       text(
         x - METER_W * 0.18 * scale,
-        top + portSize * 1.4,
+        labY,
         "GI",
         portSize,
         INK,
@@ -611,7 +620,7 @@ function meterMarkup(x: number, y: number, scale: number, f: number): string {
     parts.push(
       text(
         x + METER_W * 0.18 * scale,
-        top + portSize * 1.4,
+        labY,
         "MLC",
         portSize,
         RED,
@@ -629,10 +638,11 @@ export function isometricSvg(drawing: IsometricDrawing, opts: IsoSvgOptions): st
   const f = Math.max(8, Math.min(W, H) * 0.036 * (opts.fontScale ?? 1));
   const sw = Math.max(1.4, f * 0.15);
 
-  const giStart: Pt = { x: -PORT_X, y: PORT_TIP };
-  const giPoints: Pt[] = [giStart];
+  // The route is schematic: it starts at the regulator and every turn gets a
+  // readable length, not an exact scale.
+  const routeM: Pt[] = [{ x: 0, y: 0 }];
   for (const seg of drawing.gi.segments) {
-    giPoints.push(add(giPoints[giPoints.length - 1], dirPt(seg.dir, visualMetres(seg.length_m))));
+    routeM.push(add(routeM[routeM.length - 1], dirPt(seg.dir, visualMetres(seg.length_m))));
   }
 
   const hasMlc =
@@ -642,51 +652,143 @@ export function isometricSvg(drawing: IsometricDrawing, opts: IsoSvgOptions): st
   const giZoneW = W * (hasMlc ? 0.62 : 0.94);
   const padX = W * 0.035;
   const startItems = drawing.gi.items.filter((i) => i.after === 0);
-  const padTop = H * (startItems.length > 0 ? 0.16 : 0.08);
+  const padTop = H * 0.05;
   const bottomBand = totals === "none" ? H * 0.06 : H * 0.17;
   const availH = Math.max(80, H - padTop - bottomBand);
+  const availW = Math.max(80, giZoneW - padX * 2);
 
-  // GI bounds in metres, including the meter body and both port stubs.
-  let minX = -METER_W / 2;
-  let maxX = METER_W / 2;
-  let minY = -METER_H / 2;
-  let maxY = METER_H / 2;
+  // Route bounds in schematic metres, with room for the fittings.
+  let minX = 0;
+  let maxX = 0;
+  let minY = 0;
+  let maxY = 0;
   const include = (p: Pt, pad = 0) => {
     minX = Math.min(minX, p.x - pad);
     maxX = Math.max(maxX, p.x + pad);
     minY = Math.min(minY, p.y - pad);
     maxY = Math.max(maxY, p.y + pad);
   };
-  include({ x: -PORT_X, y: PORT_TIP }, PORT_W / 2 + 0.06);
-  include({ x: PORT_X, y: PORT_TIP }, PORT_W / 2 + 0.06);
-  for (const p of giPoints) include(p, 0.08);
+  for (const p of routeM) include(p, 0.08);
   for (const item of drawing.gi.items) {
-    const p = giPoints[Math.max(0, Math.min(giPoints.length - 1, item.after))];
+    const p = routeM[Math.max(0, Math.min(routeM.length - 1, item.after))];
     include(p, 0.16);
   }
 
-  const giSpanX = Math.max(0.7, maxX - minX);
-  const giSpanY = Math.max(0.5, maxY - minY);
-  const giAvailW = Math.max(100, giZoneW - padX * 2);
-  const giScale = Math.min(giAvailW / giSpanX, availH / giSpanY);
-  const giCx = (minX + maxX) / 2;
-  const giCy = (minY + maxY) / 2;
-  const giOx = padX + giAvailW / 2 - giCx * giScale;
-  const giOy = padTop + availH / 2 - giCy * giScale;
-  const giMap = (p: Pt): Pt => ({ x: giOx + p.x * giScale, y: giOy + p.y * giScale });
+  // The meter is a symbol, so keep its on-page size fixed: a very short route
+  // must not turn the meter into a wall, and a long route must not erase it.
+  const meterW = Math.max(96, Math.min(320, W * 0.12));
+  const meterScale = meterW / METER_W;
+  const meterH = METER_H * meterScale;
+  const portRun = (METER_H + PORT_H) * meterScale; // port tip to far body edge
+  const bodyEdge = PORT_H * meterScale; // port tip to near body edge
+  const meterCentre = (METER_H / 2 + PORT_H) * meterScale; // port tip to centre
 
-  const meter = giMap({ x: 0, y: 0 });
-  const portPx = giMap(giStart);
-  const giItemF = Math.min(f, Math.max(f * 0.48, giScale * 0.2));
-  const leadGap = giItemF * 1.25;
-  const leadClearance = Math.max(PORT_H * giScale + giItemF * 1.15, 16);
-  const leadPx =
-    startItems.length > 0 ? leadClearance + (startItems.length - 1) * leadGap : 0;
-  const giPx = giPoints.map((p) => {
-    const q = giMap(p);
-    return { x: q.x, y: q.y - leadPx };
-  });
+  const routeW = Math.max(0.35, maxX - minX);
+  const routeH = Math.max(0.25, maxY - minY);
+  // Put the meter on the side the route grows away from, so the pipe never
+  // has to run through the meter body.
+  const meterAbove = maxY > -minY;
+
+  const computeLayout = (scale: number) => {
+    const itemF = Math.min(f, Math.max(f * 0.48, scale * 0.2));
+    const gap = itemF * 1.25;
+    const margin = Math.max(8, f * 0.35);
+    let lead =
+      startItems.length > 0
+        ? Math.max(22, itemF * 1.2, (startItems.length - 1) * gap + margin)
+        : 0;
+
+    // Only the part of the route that actually passes the meter's width can
+    // collide with the meter. A branch far to the side must not push the
+    // whole drawing away and leave the pipe floating above the port.
+    const bandPad = Math.max(6, f * 0.3);
+    const bandMin = (-0.04 * meterScale - bandPad) / scale;
+    const bandMax = (0.96 * meterScale + bandPad) / scale;
+    let bandMinY = 0;
+    let bandMaxY = 0;
+    for (let i = 0; i < routeM.length; i += 1) {
+      const p = routeM[i];
+      const q = routeM[i + 1];
+      if (!q) {
+        if (p.x >= bandMin && p.x <= bandMax) {
+          bandMinY = Math.min(bandMinY, p.y);
+          bandMaxY = Math.max(bandMaxY, p.y);
+        }
+        continue;
+      }
+      if (Math.max(p.x, q.x) >= bandMin && Math.min(p.x, q.x) <= bandMax) {
+        bandMinY = Math.min(bandMinY, p.y, q.y);
+        bandMaxY = Math.max(bandMaxY, p.y, q.y);
+      }
+    }
+
+    if (meterAbove) {
+      // Body is above the start; keep every upward point below its bottom.
+      lead = Math.max(lead, -bandMinY * scale - bodyEdge + margin);
+    } else {
+      // Body is below the start; keep every downward point above its top.
+      lead = Math.max(lead, bandMaxY * scale - bodyEdge + margin);
+    }
+
+    const startX = padX + Math.max((METER_W / 2 - PORT_X) * meterScale, -minX * scale);
+    const startY = meterAbove ? padTop + lead + portRun : padTop - minY * scale;
+    const giPx = routeM.map((p) => ({
+      x: startX + p.x * scale,
+      y: startY + p.y * scale,
+    }));
+    const center = {
+      x: startX + PORT_X * meterScale,
+      y: startY + (meterAbove ? -1 : 1) * (lead + meterCentre),
+    };
+    const portPx = { x: startX, y: startY + (meterAbove ? -lead : lead) };
+    const mlcPortPx = { x: center.x + PORT_X * meterScale, y: portPx.y };
+
+    const rightmost = Math.max(
+      startX + maxX * scale,
+      center.x + (METER_W / 2) * meterScale,
+    );
+    const bottommost = Math.max(
+      startY + maxY * scale,
+      center.y + (METER_H / 2) * meterScale,
+    );
+    return {
+      giPx,
+      giStartPx: giPx[0],
+      meter: center,
+      portPx,
+      mlcPortPx,
+      leadPx: lead,
+      leadUnit: { x: 0, y: meterAbove ? -1 : 1 },
+      leadGap: gap,
+      itemF,
+      usedW: rightmost - padX,
+      usedH: bottommost - padTop,
+    };
+  };
+
+  let giScale = Math.min(
+    (availW - meterW * 0.7) / routeW,
+    (availH - portRun - Math.max(22, f * 1.2)) / routeH,
+  );
+  giScale = Math.max(1.5, giScale);
+  let layout = computeLayout(giScale);
+  for (let guard = 0; guard < 6; guard += 1) {
+    if (layout.usedW <= availW + 0.5 && layout.usedH <= availH + 0.5) break;
+    giScale *= 0.87;
+    layout = computeLayout(giScale);
+  }
+
+  // Centre the drawing in the free area so a tall route sits on the sheet
+  // instead of hugging one corner.
+  const shiftX = Math.max(0, (availW - layout.usedW) / 2);
+  const shiftY = Math.max(0, (availH - layout.usedH) / 2);
+  const giPx = layout.giPx.map((p) => ({ x: p.x + shiftX, y: p.y + shiftY }));
   const giStartPx = giPx[0];
+  const meter = { x: layout.meter.x + shiftX, y: layout.meter.y + shiftY };
+  const portPx = { x: layout.portPx.x + shiftX, y: layout.portPx.y + shiftY };
+  const mlcPortPx = { x: layout.mlcPortPx.x + shiftX, y: layout.mlcPortPx.y + shiftY };
+  const { leadUnit, leadGap } = layout;
+  const giItemF = layout.itemF;
 
   const parts: string[] = [];
   const clipId = `iso-${Math.random().toString(36).slice(2, 9)}`;
@@ -697,7 +799,7 @@ export function isometricSvg(drawing: IsometricDrawing, opts: IsoSvgOptions): st
     parts.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="${opts.background}"/>`);
   }
 
-  // GI graph-paper grid: bold squares are 0.02 m, fine squares 0.01 m.
+  // Light graph-paper guide; the measurements are printed on every turn.
   const grid: GridSpec = {
     minorPx: Math.max(16, f * 1.2),
     majorPx: Math.max(48, f * 3.6),
@@ -711,7 +813,7 @@ export function isometricSvg(drawing: IsometricDrawing, opts: IsoSvgOptions): st
   for (const seg of drawing.mlc.segments) {
     mlcUnit.push(add(mlcUnit[mlcUnit.length - 1], dirPt(seg.dir, 1)));
   }
-  const mlcStart = giMap({ x: PORT_X, y: PORT_TIP });
+  const mlcStart = mlcPortPx;
   // A fixed, generous step keeps the MLC direction line readable.
   const mlcStep = Math.max(48, Math.min(90, Math.min(W, H) * 0.11));
   const mlcPx = mlcUnit.map((p) => ({
@@ -745,7 +847,7 @@ export function isometricSvg(drawing: IsometricDrawing, opts: IsoSvgOptions): st
   }
 
   // Meter body and ports are drawn before the fittings so the R cannot hide.
-  parts.push(meterMarkup(meter.x, meter.y, giScale, f));
+  parts.push(meterMarkup(meter.x, meter.y, meterScale, f, meterAbove));
 
   interface Box {
     x1: number;
@@ -755,17 +857,18 @@ export function isometricSvg(drawing: IsometricDrawing, opts: IsoSvgOptions): st
   }
   const occupied: Box[] = [
     {
-      x1: meter.x - (METER_W * giScale) / 2 - 5,
-      y1: meter.y - (METER_H * giScale) / 2 - f * 1.5,
-      x2: meter.x + (METER_W * giScale) / 2 + 5,
-      y2: meter.y + (METER_H * giScale) / 2 + 5,
+      x1: meter.x - meterW / 2 - 5,
+      y1: meter.y - meterH / 2 - f * 1.5,
+      x2: meter.x + meterW / 2 + 5,
+      y2: meter.y + meterH / 2 + 5,
     },
   ];
   const overlaps = (box: Box) =>
     occupied.some((o) => box.x1 < o.x2 && box.x2 > o.x1 && box.y1 < o.y2 && box.y2 > o.y1);
 
   const drawGiItems = () => {
-    if (startItems.length > 0) {
+    const leadLength = Math.hypot(portPx.x - giStartPx.x, portPx.y - giStartPx.y);
+    if (leadLength > 1) {
       parts.push(
         `<line x1="${portPx.x.toFixed(1)}" y1="${portPx.y.toFixed(1)}" x2="${giStartPx.x.toFixed(
           1,
@@ -786,10 +889,12 @@ export function isometricSvg(drawing: IsometricDrawing, opts: IsoSvgOptions): st
       let px = base.x;
       let py = base.y;
       if (after === 0) {
-        // Fittings at the port sit on the short lead above the meter. The
-        // measured run starts from the last one, so the pipe starts at the R.
-        px = giStartPx.x;
-        py = giStartPx.y + (startItems.length - 1 - index) * leadGap;
+        // Fittings at the port sit on the lead between the meter and the
+        // regulator. The measured run starts from the last one, so the pipe
+        // starts at the R and not at the bare port.
+        const step = (startItems.length - 1 - index) * leadGap;
+        px = giStartPx.x + leadUnit.x * step;
+        py = giStartPx.y + leadUnit.y * step;
       } else if (index > 0) {
         px += dir.dx * index * giItemF * 1.25;
         py += dir.dy * index * giItemF * 1.25;

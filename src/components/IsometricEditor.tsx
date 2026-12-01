@@ -395,7 +395,7 @@ export function IsometricEditor({
 
   return (
     <div className="fixed inset-0 z-[75] flex flex-col bg-slate-100">
-      <header className="border-b border-slate-200 bg-white px-4 pb-3 pt-[calc(env(safe-area-inset-top)+0.7rem)]">
+      <header className="shrink-0 border-b border-slate-200 bg-white px-4 pb-3 pt-[calc(env(safe-area-inset-top)+0.7rem)]">
         <div className="mx-auto flex max-w-2xl items-center justify-between gap-2">
           <button
             onClick={tryClose}
@@ -420,8 +420,8 @@ export function IsometricEditor({
         </div>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3 pb-36">
-        <div className="mx-auto max-w-2xl space-y-3">
+      <div className="shrink-0 border-b border-slate-200 bg-slate-100 px-3 pb-2 pt-1">
+        <div className="mx-auto max-w-2xl space-y-2">
           <div className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200">
             <div className="relative aspect-[1200/620] w-full iso-preview">
               <div dangerouslySetInnerHTML={{ __html: preview }} />
@@ -455,7 +455,7 @@ export function IsometricEditor({
           <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-200/70 p-1">
             <button
               onClick={() => setTab("gi")}
-              className={`rounded-lg py-2 text-sm font-bold ${
+              className={`rounded-lg py-1.5 text-sm font-bold ${
                 tab === "gi" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"
               }`}
             >
@@ -463,14 +463,18 @@ export function IsometricEditor({
             </button>
             <button
               onClick={() => setTab("mlc")}
-              className={`rounded-lg py-2 text-sm font-bold ${
+              className={`rounded-lg py-1.5 text-sm font-bold ${
                 tab === "mlc" ? "bg-white text-red-600 shadow-sm" : "text-slate-500"
               }`}
             >
               MLC pipe
             </button>
           </div>
+        </div>
+      </div>
 
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3 pb-36">
+        <div className="mx-auto max-w-2xl space-y-3">
           <div className="rounded-2xl bg-white p-3 shadow-sm ring-1 ring-slate-200">
             <div className="flex items-start justify-between gap-2">
               <div>
