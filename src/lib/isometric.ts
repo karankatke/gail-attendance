@@ -346,17 +346,6 @@ function arrowHead(tip: Pt, from: Pt, colour: string, size: number): string {
   ).toFixed(1)} Z" fill="${colour}"/>`;
 }
 
-function gcdInt(a: number, b: number): number {
-  let x = Math.abs(Math.round(a));
-  let y = Math.abs(Math.round(b));
-  while (y !== 0) {
-    const t = y;
-    y = x % y;
-    x = t;
-  }
-  return x;
-}
-
 interface GridSpec {
   minorM: number;
   majorM: number;
@@ -364,25 +353,30 @@ interface GridSpec {
   majorPx: number;
 }
 
-function gridSpecFor(drawing: IsometricDrawing, scale: number): GridSpec {
-  const cm = drawing.gi.segments
-    .map((s) => Math.round(s.length_m * 100))
-    .filter((n) => n > 0);
-  const baseCm = cm.length > 0 ? cm.reduce(gcdInt) : 10;
-  let minorM = Math.max(0.01, baseCm / 100);
-  let minorPx = minorM * scale;
+function gridSpecFor(scale: number): GridSpec {
+  let squareM = 0.02;
+  let squarePx = squareM * scale;
   let guard = 0;
-  while (minorPx < 2 && guard < 8) {
-    minorM *= 2;
-    minorPx = minorM * scale;
+  while (squarePx < 3.5 && guard < 8) {
+    squareM *= 2;
+    squarePx = squareM * scale;
     guard += 1;
   }
   return {
-    minorM,
-    majorM: minorM * 10,
-    minorPx,
-    majorPx: minorPx * 10,
+    minorM: squareM,
+    majorM: squareM * 5,
+    minorPx: squarePx,
+    majorPx: squarePx * 5,
   };
+}
+
+/** Small lengths keep a detailed scale; runs over 1 m are compressed. */
+function visualMetres(real: number): number {
+  const detailLimit = 1;
+  const compression = 0.35;
+  return real <= detailLimit
+    ? real
+    : detailLimit + (real - detailLimit) * compression;
 }
 
 function gridMarkup(
@@ -420,8 +414,8 @@ function gridMarkup(
     );
   };
 
-  lines(grid.minorPx, Math.max(0.45, f * 0.014), 0.14);
-  lines(grid.majorPx, Math.max(0.8, f * 0.025), 0.28);
+  lines(grid.minorPx, Math.max(0.45, f * 0.014), 0.22);
+  lines(grid.majorPx, Math.max(0.8, f * 0.025), 0.32);
   return parts.join("");
 }
 
@@ -661,13 +655,17 @@ export function isometricSvg(drawing: IsometricDrawing, opts: IsoSvgOptions): st
   const giStart: Pt = { x: -PORT_X, y: PORT_TIP };
   const giPoints: Pt[] = [giStart];
   for (const seg of drawing.gi.segments) {
-    giPoints.push(add(giPoints[giPoints.length - 1], dirPt(seg.dir, seg.length_m)));
+    giPoints.push(add(giPoints[giPoints.length - 1], dirPt(seg.dir, visualMetres(seg.length_m))));
   }
 
-  const hasMlc = drawing.mlc.segments.length > 0 || drawing.mlc.total_m != null || drawing.mlc.items.length > 0;
+  const hasMlc =
+    drawing.mlc.segments.length > 0 ||
+    drawing.mlc.total_m != null ||
+    drawing.mlc.items.length > 0;
   const giZoneW = W * (hasMlc ? 0.62 : 0.94);
   const padX = W * 0.035;
-  const padTop = H * 0.08;
+  const startItems = drawing.gi.items.filter((i) => i.after === 0);
+  const padTop = H * (startItems.length > 0 ? 0.16 : 0.08);
   const bottomBand = totals === "none" ? H * 0.06 : H * 0.17;
   const availH = Math.max(80, H - padTop - bottomBand);
 
@@ -701,7 +699,17 @@ export function isometricSvg(drawing: IsometricDrawing, opts: IsoSvgOptions): st
   const giMap = (p: Pt): Pt => ({ x: giOx + p.x * giScale, y: giOy + p.y * giScale });
 
   const meter = giMap({ x: 0, y: 0 });
-  const giPx = giPoints.map(giMap);
+  const portPx = giMap(giStart);
+  const giItemF = Math.min(f, Math.max(f * 0.48, giScale * 0.2));
+  const leadGap = giItemF * 1.25;
+  const leadClearance = Math.max(PORT_H * giScale + giItemF * 1.15, 16);
+  const leadPx =
+    startItems.length > 0 ? leadClearance + (startItems.length - 1) * leadGap : 0;
+  const giPx = giPoints.map((p) => {
+    const q = giMap(p);
+    return { x: q.x, y: q.y - leadPx };
+  });
+  const giStartPx = giPx[0];
 
   const parts: string[] = [];
   const clipId = `iso-${Math.random().toString(36).slice(2, 9)}`;
@@ -712,10 +720,10 @@ export function isometricSvg(drawing: IsometricDrawing, opts: IsoSvgOptions): st
     parts.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="${opts.background}"/>`);
   }
 
-  // GI graph-paper grid, aligned to the GI port so turns sit on intersections.
-  const grid = gridSpecFor(drawing, giScale);
+  // GI graph-paper grid: bold squares are 0.02 m, fine squares 0.01 m.
+  const grid = gridSpecFor(giScale);
   if (opts.grid) {
-    parts.push(gridMarkup(`${clipId}-gi`, giPx[0], W, H, grid, f));
+    parts.push(gridMarkup(`${clipId}-gi`, giStartPx, W, H, grid, f));
   }
 
   // MLC schematic coordinates: one tap = one constant step.
@@ -723,34 +731,9 @@ export function isometricSvg(drawing: IsometricDrawing, opts: IsoSvgOptions): st
   for (const seg of drawing.mlc.segments) {
     mlcUnit.push(add(mlcUnit[mlcUnit.length - 1], dirPt(seg.dir, 1)));
   }
-  let mlcMinX = 0;
-  let mlcMaxX = 0;
-  let mlcMinY = 0;
-  let mlcMaxY = 0;
-  for (const p of mlcUnit) {
-    mlcMinX = Math.min(mlcMinX, p.x);
-    mlcMaxX = Math.max(mlcMaxX, p.x);
-    mlcMinY = Math.min(mlcMinY, p.y);
-    mlcMaxY = Math.max(mlcMaxY, p.y);
-  }
   const mlcStart = giMap({ x: PORT_X, y: PORT_TIP });
-  const stepBase = Math.max(30, Math.min(60, Math.min(W, H) * 0.11));
-  const stepPad = Math.max(12, f * 0.8);
-  const leftUnits = Math.max(0, -mlcMinX);
-  const rightUnits = Math.max(0, mlcMaxX);
-  const upUnits = Math.max(0, -mlcMinY);
-  const downUnits = Math.max(0, mlcMaxY);
-  const topLimit = padTop + f * 1.2;
-  const bottomLimit = H - bottomBand - f * 0.5;
-  const stepX = Math.min(
-    rightUnits > 0 ? (W - stepPad - mlcStart.x) / rightUnits : Infinity,
-    leftUnits > 0 ? (mlcStart.x - stepPad) / leftUnits : Infinity,
-  );
-  const stepY = Math.min(
-    downUnits > 0 ? (bottomLimit - mlcStart.y) / downUnits : Infinity,
-    upUnits > 0 ? (mlcStart.y - topLimit) / upUnits : Infinity,
-  );
-  const mlcStep = Math.max(10, Math.min(stepBase, stepX, stepY));
+  // One tap = two bold GI squares, with a floor so the red line never turns into dots.
+  const mlcStep = Math.max(36, Math.min(90, grid.majorPx * 2));
   const mlcPx = mlcUnit.map((p) => ({
     x: mlcStart.x + p.x * mlcStep,
     y: mlcStart.y + p.y * mlcStep,
@@ -801,8 +784,17 @@ export function isometricSvg(drawing: IsometricDrawing, opts: IsoSvgOptions): st
   const overlaps = (box: Box) =>
     occupied.some((o) => box.x1 < o.x2 && box.x2 > o.x1 && box.y1 < o.y2 && box.y2 > o.y1);
 
-  const giItemF = Math.min(f, Math.max(f * 0.48, giScale * 0.2));
   const drawGiItems = () => {
+    if (startItems.length > 0) {
+      parts.push(
+        `<line x1="${portPx.x.toFixed(1)}" y1="${portPx.y.toFixed(1)}" x2="${giStartPx.x.toFixed(
+          1,
+        )}" y2="${giStartPx.y.toFixed(1)}" stroke="${INK}" stroke-width="${Math.max(
+          1,
+          sw * 0.6,
+        ).toFixed(1)}" opacity="0.65"/>`,
+      );
+    }
     const groups = new Map<number, number>();
     for (const item of drawing.gi.items) {
       const after = Math.max(0, Math.min(giPx.length - 1, item.after));
@@ -814,18 +806,10 @@ export function isometricSvg(drawing: IsometricDrawing, opts: IsoSvgOptions): st
       let px = base.x;
       let py = base.y;
       if (after === 0) {
-        const clearance = Math.max(PORT_H * giScale + giItemF * 1.1, 12);
-        px = base.x;
-        py = base.y - (clearance + index * giItemF * 1.35);
-        // A short connector makes the fitting above the port explicit.
-        parts.push(
-          `<line x1="${base.x.toFixed(1)}" y1="${base.y.toFixed(1)}" x2="${px.toFixed(
-            1,
-          )}" y2="${py.toFixed(1)}" stroke="${INK}" stroke-width="${Math.max(
-            1,
-            sw * 0.5,
-          ).toFixed(1)}" opacity="0.65"/>`,
-        );
+        // Fittings at the port sit on the short lead above the meter. The
+        // measured run starts from the last one, so the pipe starts at the R.
+        px = giStartPx.x;
+        py = giStartPx.y + (startItems.length - 1 - index) * leadGap;
       } else if (index > 0) {
         px += dir.dx * index * giItemF * 1.25;
         py += dir.dy * index * giItemF * 1.25;
@@ -1089,7 +1073,7 @@ export function isometricSvg(drawing: IsometricDrawing, opts: IsoSvgOptions): st
       text(
         W * 0.02,
         totalY - Math.max(12, f * 1.05),
-        `GI 1 small square = ${formatUnit(grid.minorM)} m · bold = ${formatUnit(
+        `GI square = ${formatUnit(grid.minorM)} m · bold = ${formatUnit(
           grid.majorM,
         )} m`,
         scaleSize,
