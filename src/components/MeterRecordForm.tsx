@@ -4,11 +4,19 @@ import { DocumentScanner } from "./DocumentScanner";
 import { DownloadIcon, ShareIcon } from "./icons";
 import { IsometricEditor } from "./IsometricEditor";
 import { IsometricPreview } from "./IsometricPreview";
-import { removeRow, saveMeterRecord } from "../lib/db";
+import { MeterHistory } from "./MeterHistory";
+import { useAuth } from "../context/AuthContext";
+import { removeRow, saveMeterRecord, setMeterLock } from "../lib/db";
 import { todayISO } from "../lib/dates";
 import { buildFormPdf, buildMeterPhotoPdf, pdfFileName, sharePdf } from "../lib/pdf";
 import { buildJobCardExcel, buildJobCardPdf, jobCardFileName, shareJobCard } from "../lib/jobcard";
 import { normaliseDrawing } from "../lib/isometric";
+import {
+  appendMeterEdit,
+  meterChanges,
+  newMeterEdit,
+  wasMeterLocked,
+} from "../lib/meterHistory";
 import {
   compressImage,
   isRecordComplete,
@@ -161,6 +169,11 @@ export function MeterRecordForm({
   const [pdfBusy, setPdfBusy] = useState<PdfBusy>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const { profile } = useAuth();
+  const profileName = profile?.display_name ?? "Supervisor";
+  const [currentRecord, setCurrentRecord] = useState<MeterRecord | null>(record);
+  const locked = !!currentRecord?.locked_at;
+
   useEffect(() => {
     let cancelled = false;
     Promise.all([
@@ -181,7 +194,7 @@ export function MeterRecordForm({
   const hasMeter = !removed.meter && (!!meter || (!!remoteMeter && !!record?.meter_photo_path));
   const hasValve = !removed.valve && (!!valve || (!!remoteValve && !!record?.valve_photo_path));
   const hasForm = !removed.form && (!!formScan || (!!remoteForm && !!record?.form_photo_path));
-  const drawingRecord = isoRecord ?? saved ?? record;
+  const drawingRecord = isoRecord ?? saved ?? currentRecord ?? record;
 
   const changePhoto = (
     kind: "meter" | "valve",
@@ -207,6 +220,7 @@ export function MeterRecordForm({
   };
 
   const save = async () => {
+    if (locked) return;
     const readingValue = reading.trim() || null;
     const initialText = initialReading.trim().replace(",", ".");
     const initialNum = initialText === "" ? null : Number(initialText);
@@ -218,6 +232,7 @@ export function MeterRecordForm({
       setError("GI and MLC piping must be more than 0, or left blank until measured.");
       return;
     }
+    const before = currentRecord ?? record;
     const hasAny =
       readingValue != null ||
       initialNum != null ||
@@ -228,7 +243,7 @@ export function MeterRecordForm({
       hasMeter ||
       hasValve ||
       hasForm ||
-      !!record;
+      !!before;
     if (!hasAny) {
       setError("Add at least one detail before saving.");
       return;
@@ -240,17 +255,17 @@ export function MeterRecordForm({
         ? null
         : meter
           ? await uploadMeterPhoto(flat.location_id, flat.id, "meter", meter.blob)
-          : record?.meter_photo_path ?? null;
+          : before?.meter_photo_path ?? null;
       const valvePath = removed.valve
         ? null
         : valve
           ? await uploadMeterPhoto(flat.location_id, flat.id, "valve", valve.blob)
-          : record?.valve_photo_path ?? null;
+          : before?.valve_photo_path ?? null;
       const formPath = removed.form
         ? null
         : formScan
           ? await uploadMeterPhoto(flat.location_id, flat.id, "form", formScan.blob)
-          : record?.form_photo_path ?? null;
+          : before?.form_photo_path ?? null;
 
       const complete =
         readingValue != null &&
@@ -264,6 +279,56 @@ export function MeterRecordForm({
         !!meterPath &&
         !!valvePath &&
         !!formPath;
+
+      const nextValues: Partial<MeterRecord> = {
+        ...before,
+        meter_reading: readingValue,
+        initial_meter_reading: initialNum,
+        meter_make: make.trim() || null,
+        meter_side: side,
+        gi_pipe_length_m: giPipe,
+        mlc_pipe_length_m: mlcPipe,
+        work_date: workDate,
+        remarks: remarks.trim() || null,
+        meter_photo_path: meterPath,
+        valve_photo_path: valvePath,
+        form_photo_path: formPath,
+        isometric: before?.isometric ?? null,
+      };
+      const editHistory = !before
+        ? [newMeterEdit(profileId, profileName, "created", [])]
+        : wasMeterLocked(before)
+          ? (() => {
+              const changes = meterChanges(before, nextValues);
+              if (meter && before?.meter_photo_path && meterPath === before.meter_photo_path) {
+                changes.push({
+                  field: "meter_photo_path",
+                  label: "Meter photo",
+                  from: "Saved",
+                  to: "Replaced",
+                });
+              }
+              if (valve && before?.valve_photo_path && valvePath === before.valve_photo_path) {
+                changes.push({
+                  field: "valve_photo_path",
+                  label: "Stove photo",
+                  from: "Saved",
+                  to: "Replaced",
+                });
+              }
+              if (formScan && before?.form_photo_path && formPath === before.form_photo_path) {
+                changes.push({
+                  field: "form_photo_path",
+                  label: "GAIL form",
+                  from: "Saved",
+                  to: "Replaced",
+                });
+              }
+              return changes.length
+                ? appendMeterEdit(before, newMeterEdit(profileId, profileName, "edited", changes))
+                : undefined;
+            })()
+          : undefined;
 
       const row = await saveMeterRecord({
         site_flat_id: flat.id,
@@ -280,11 +345,13 @@ export function MeterRecordForm({
         valve_photo_path: valvePath,
         form_photo_path: formPath,
         status: complete ? "done" : "draft",
-        created_by_profile_id: record?.created_by_profile_id ?? profileId,
+        created_by_profile_id: before?.created_by_profile_id ?? profileId,
         updated_by_profile_id: profileId,
+        edit_history: editHistory,
       });
       if (row) {
         setSaved(row);
+        setCurrentRecord(row);
         setBusy(false);
       } else {
         onSaved();
@@ -295,8 +362,27 @@ export function MeterRecordForm({
     }
   };
 
+  const unlock = async () => {
+    if (!currentRecord || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const entry = newMeterEdit(profileId, profileName, "unlocked", [], "Unlocked to edit");
+      const updated = await setMeterLock(currentRecord.id, {
+        locked_by_profile_id: null,
+        locked_at: null,
+        edit_history: appendMeterEdit(currentRecord, entry),
+      });
+      setCurrentRecord(updated);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not unlock the record.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const downloadForm = async () => {
-    const rec = saved ?? record;
+    const rec = saved ?? currentRecord ?? record;
     if (!rec) return;
     setPdfBusy("form");
     setError(null);
@@ -311,7 +397,7 @@ export function MeterRecordForm({
   };
 
   const downloadMeterPdf = async () => {
-    const rec = saved ?? record;
+    const rec = saved ?? currentRecord ?? record;
     if (!rec) return;
     setPdfBusy("meter");
     setError(null);
@@ -340,7 +426,7 @@ export function MeterRecordForm({
   };
 
   const downloadJobCard = async (kind: "pdf" | "xlsx") => {
-    const rec = isoRecord ?? saved ?? record;
+    const rec = isoRecord ?? saved ?? currentRecord ?? record;
     if (!rec?.isometric) {
       setError("Draw the pipe route first.");
       return;
@@ -363,11 +449,12 @@ export function MeterRecordForm({
   };
 
   const del = async () => {
-    if (!record) return;
+    const target = currentRecord ?? record;
+    if (!target) return;
     setBusy(true);
     setError(null);
     try {
-      await removeRow("meter_records", record.id);
+      await removeRow("meter_records", target.id);
       onSaved();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not delete");
@@ -489,6 +576,12 @@ export function MeterRecordForm({
               </div>
             ) : null}
           </div>
+          {saved.locked_at ? (
+            <p className="rounded-xl bg-amber-50 p-2.5 text-xs font-medium text-amber-800">
+              This record is locked. Open the record again and unlock it to make changes.
+            </p>
+          ) : null}
+          <MeterHistory record={saved} />
           {error ? (
             <p role="alert" className="rounded-xl bg-red-50 p-2.5 text-sm font-medium text-red-700">
               {error}
@@ -513,6 +606,7 @@ export function MeterRecordForm({
     valve_photo_path: hasValve ? "set" : null,
     form_photo_path: hasForm ? "set" : null,
   });
+  const uploadRecord = currentRecord ?? record;
 
   return (
     <Modal title={`Flat ${flat.flat_number}`} onClose={onClose}>
@@ -524,6 +618,24 @@ export function MeterRecordForm({
           <Row label="Tower / floor" value={`${flat.tower ?? "—"} · ${flat.floor ?? "—"}`} />
         </div>
 
+        {locked ? (
+          <div className="rounded-xl bg-amber-50 p-3">
+            <p className="text-sm font-bold text-amber-800">Record locked</p>
+            <p className="mt-1 text-xs text-amber-700">
+              This record is locked. Unlock it to make changes; the edit will be added to the
+              history.
+            </p>
+            <Button
+              onClick={() => void unlock()}
+              disabled={busy}
+              className="mt-2 w-full py-2.5 text-xs"
+            >
+              {busy ? "Unlocking…" : "Unlock to edit"}
+            </Button>
+          </div>
+        ) : null}
+
+        <fieldset disabled={locked} className="contents">
         {draftMissing.length > 0 ? (
           <div className="rounded-xl bg-amber-50 p-2.5">
             <p className="text-[11px] font-semibold text-amber-800">Still needed to complete</p>
@@ -611,7 +723,7 @@ export function MeterRecordForm({
             <div>
               <p className="text-xs font-medium text-slate-600">Pipe drawing (isometric)</p>
               <p className="text-[11px] text-slate-400">
-                Tap every GI turn and its length. MLC is one end-to-end length.
+                Tap every GI and MLC turn and enter its length.
               </p>
             </div>
             <span
@@ -758,10 +870,10 @@ export function MeterRecordForm({
         ) : null}
 
         <Button onClick={save} disabled={busy} className="w-full py-4 text-base shadow-md">
-          {busy ? "Saving…" : record ? "Save changes" : "Save meter details"}
+          {busy ? "Saving…" : uploadRecord ? "Save changes" : "Save meter details"}
         </Button>
 
-        {record ? (
+        {uploadRecord ? (
           <div className="space-y-2">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
               For GAIL upload
@@ -770,7 +882,7 @@ export function MeterRecordForm({
               <Button
                 variant="secondary"
                 onClick={downloadMeterPdf}
-                disabled={!!pdfBusy || !record.meter_photo_path}
+                disabled={!!pdfBusy || !uploadRecord.meter_photo_path}
                 className="text-xs"
               >
                 <span className="inline-flex items-center justify-center gap-1.5">
@@ -781,7 +893,7 @@ export function MeterRecordForm({
               <Button
                 variant="secondary"
                 onClick={downloadForm}
-                disabled={!!pdfBusy || !record.form_photo_path}
+                disabled={!!pdfBusy || !uploadRecord.form_photo_path}
                 className="text-xs"
               >
                 <span className="inline-flex items-center justify-center gap-1.5">
@@ -792,8 +904,11 @@ export function MeterRecordForm({
             </div>
             <Button
               variant="ghost"
-              onClick={() => record.meter_photo_path && downloadMeterImage(record.meter_photo_path)}
-              disabled={!!pdfBusy || !record.meter_photo_path}
+              onClick={() =>
+                uploadRecord.meter_photo_path &&
+                downloadMeterImage(uploadRecord.meter_photo_path)
+              }
+              disabled={!!pdfBusy || !uploadRecord.meter_photo_path}
               className="w-full text-xs"
             >
               <span className="inline-flex items-center justify-center gap-1.5">
@@ -806,6 +921,7 @@ export function MeterRecordForm({
             </Button>
           </div>
         ) : null}
+        </fieldset>
       </div>
 
       {scanOpen ? (
@@ -830,6 +946,7 @@ export function MeterRecordForm({
           onClose={() => setIsoOpen(false)}
           onSaved={(row) => {
             setIsoRecord(row);
+            setCurrentRecord(row);
             if (row.gi_pipe_length_m != null) setGiPipe(row.gi_pipe_length_m);
             if (row.mlc_pipe_length_m != null) setMlcPipe(row.mlc_pipe_length_m);
           }}

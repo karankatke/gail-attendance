@@ -6,6 +6,7 @@ import { useBackLayer } from "../lib/back";
 import { FlatEditForm } from "../components/FlatEditForm";
 import { MeterRecordForm } from "../components/MeterRecordForm";
 import { IsometricPreview } from "../components/IsometricPreview";
+import { MeterHistory } from "../components/MeterHistory";
 import { DownloadIcon, ShareIcon } from "../components/icons";
 import { buildJobCardExcel, buildJobCardPdf, jobCardFileName, shareJobCard } from "../lib/jobcard";
 import { giTotal, mlcTotal, normaliseDrawing } from "../lib/isometric";
@@ -484,6 +485,9 @@ function MeterViewer({
     rec?.updated_by_profile_id && rec.updated_at !== rec.created_at
       ? profileNames.get(rec.updated_by_profile_id) ?? "—"
       : null;
+  const lockedBy = rec?.locked_by_profile_id
+    ? profileNames.get(rec.locked_by_profile_id) ?? "—"
+    : null;
   const [meter, setMeter] = useState<string | null>(null);
   const [valve, setValve] = useState<string | null>(null);
   const [form, setForm] = useState<string | null>(null);
@@ -707,6 +711,14 @@ function MeterViewer({
                     value={`${editedBy} · ${stamp(rec.updated_at)}`}
                   />
                 ) : null}
+                <InfoRow
+                  label="Lock"
+                  value={
+                    rec.locked_at
+                      ? `Locked · ${lockedBy ?? "—"} · ${stamp(rec.locked_at)}`
+                      : "Open for editing"
+                  }
+                />
                 {rec.remarks ? <InfoRow label="Remarks" value={rec.remarks} /> : null}
               </div>
 
@@ -723,6 +735,8 @@ function MeterViewer({
               ) : null}
 
               {rec.sheet_status ? <SheetChecklist sheet={rec.sheet_status} /> : null}
+
+              <MeterHistory record={rec} profileNames={profileNames} />
 
               <div className="rounded-xl border border-brand-100 bg-brand-50/50 p-3">
                 <p className="text-[10px] font-semibold uppercase tracking-wide text-brand-700">

@@ -317,16 +317,33 @@ function arrowHead(tip: Pt, from: Pt, colour: string, size: number): string {
   ).toFixed(1)} Z" fill="${colour}"/>`;
 }
 
-function gridMarkup(width: number, height: number, spacing: number, clipId: string): string {
+function gridMarkup(
+  width: number,
+  height: number,
+  spacing: number,
+  clipId: string,
+  originX: number,
+  originY: number,
+): string {
   const t = Math.tan(Math.PI / 6);
   const paths: string[] = [];
-  for (let x = 0; x <= width; x += spacing) paths.push(`M${x.toFixed(1)} 0V${height.toFixed(1)}`);
-  for (let c = -height * t; c <= width; c += spacing) {
-    paths.push(`M${c.toFixed(1)} 0L${(c + height * t).toFixed(1)} ${height.toFixed(1)}`);
+
+  const startX = ((originX % spacing) + spacing) % spacing;
+  for (let x = startX; x <= width + spacing; x += spacing) {
+    paths.push(`M${x.toFixed(1)} 0V${height.toFixed(1)}`);
   }
-  for (let c = 0; c <= width + height * t; c += spacing) {
-    paths.push(`M${c.toFixed(1)} 0L${(c - height * t).toFixed(1)} ${height.toFixed(1)}`);
+
+  const kMax = Math.ceil((height + width * t) / spacing) + 2;
+  for (let k = -kMax; k <= kMax; k += 1) {
+    const offset = k * spacing;
+    const plusY0 = originY - t * originX + offset;
+    const plusY1 = originY + t * (width - originX) + offset;
+    paths.push(`M0 ${plusY0.toFixed(1)}L${width.toFixed(1)} ${plusY1.toFixed(1)}`);
+    const minusY0 = originY + t * originX + offset;
+    const minusY1 = originY - t * (width - originX) + offset;
+    paths.push(`M0 ${minusY0.toFixed(1)}L${width.toFixed(1)} ${minusY1.toFixed(1)}`);
   }
+
   return `<g clip-path="url(#${clipId})" stroke="${GRID}" stroke-width="${Math.max(
     0.5,
     spacing * 0.018,
@@ -594,7 +611,13 @@ export function isometricSvg(drawing: IsometricDrawing, opts: IsoSvgOptions): st
   if (opts.background) {
     parts.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="${opts.background}"/>`);
   }
-  if (opts.grid) parts.push(gridMarkup(W, H, Math.max(14, f * 1.25), clipId));
+  if (opts.grid) {
+    const gridSteps = [0.1, 0.2, 0.25, 0.5, 1, 2, 5];
+    const gridTarget = Math.max(34, f * 1.3);
+    const gridStepM = gridSteps.find((s) => s * scale >= gridTarget) ?? 5;
+    const gridSpacing = Math.max(16, gridStepM * scale);
+    parts.push(gridMarkup(W, H, gridSpacing, clipId, meter.x, meter.y));
+  }
 
   // Pipe runs.
   const runMarkup = (points: Pt[], colour: string) => {

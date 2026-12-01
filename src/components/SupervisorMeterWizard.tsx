@@ -4,9 +4,18 @@ import { DocumentScanner } from "./DocumentScanner";
 import { LengthInput } from "./LengthInput";
 import { IsometricEditor } from "./IsometricEditor";
 import { IsometricPreview } from "./IsometricPreview";
-import { removeRow, saveMeterRecord } from "../lib/db";
+import { MeterHistory } from "./MeterHistory";
+import { useAuth } from "../context/AuthContext";
+import { removeRow, saveMeterRecord, setMeterLock } from "../lib/db";
 import { todayISO } from "../lib/dates";
 import { giTotal, mlcTotal, normaliseDrawing } from "../lib/isometric";
+import {
+  appendMeterEdit,
+  meterChanges,
+  meterHistory,
+  newMeterEdit,
+  wasMeterLocked,
+} from "../lib/meterHistory";
 import {
   compressImage,
   meterPhotoUrl,
@@ -27,18 +36,20 @@ const STEPS = [
   { title: "Stove photo", hint: "Stove on, flame visible" },
   { title: "GAIL form", hint: "Scan the filled form" },
   { title: "Review", hint: "Check everything and save" },
+  { title: "Lock", hint: "Lock the finished record" },
 ];
 
 const MAKES = ["Greco Gas Meter", "Itron", "Elster"];
 
 function firstIncomplete(rec: MeterRecord | null): number {
+  if (rec?.locked_at) return 7;
   if (!rec || !rec.meter_reading?.trim() || rec.initial_meter_reading == null) return 0;
   if (!rec.meter_make?.trim() || !rec.meter_side) return 1;
   if (rec.gi_pipe_length_m == null || rec.mlc_pipe_length_m == null) return 2;
   if (!rec.meter_photo_path) return 3;
   if (!rec.valve_photo_path) return 4;
   if (!rec.form_photo_path) return 5;
-  return 0;
+  return 7;
 }
 
 function parseNumber(value: string): number | null {
@@ -94,6 +105,27 @@ export function SupervisorMeterWizard({
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
   const [error, setError] = useState<string | null>(null);
   const mainRef = useRef<HTMLDivElement>(null);
+
+  const { profile } = useAuth();
+  const profileName = profile?.display_name ?? "Supervisor";
+  const locked = !!savedRecord?.locked_at;
+  const history = meterHistory(savedRecord);
+  const lockEntry = [...history].reverse().find((e) => e.action === "locked");
+  const lockedByName =
+    lockEntry?.by_name ??
+    (savedRecord?.locked_by_profile_id === profileId ? profileName : "Supervisor");
+  const lockedAtLabel = savedRecord?.locked_at
+    ? new Date(savedRecord.locked_at).toLocaleString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "";
+  const createdEntry = history.find((e) => e.action === "created");
+  const recordedByName =
+    createdEntry?.by_name ??
+    (savedRecord?.created_by_profile_id === profileId ? profileName : "another supervisor");
 
   useEffect(() => {
     let cancelled = false;
@@ -165,6 +197,7 @@ export function SupervisorMeterWizard({
   };
 
   const persist = async (): Promise<{ ok: boolean; row: MeterRecord | null }> => {
+    if (locked) return { ok: true, row: savedRecord };
     if (!hasAny) return { ok: true, row: null };
     const changed =
       (reading.trim() || null) !== (savedRecord?.meter_reading ?? null) ||
@@ -223,6 +256,60 @@ export function SupervisorMeterWizard({
         !!valvePath &&
         !!formPath;
 
+      const before = savedRecord ?? record;
+      const nextValues: Partial<MeterRecord> = {
+        ...(before ?? {}),
+        meter_reading: reading.trim() || null,
+        initial_meter_reading: initialNum,
+        meter_make: make.trim() || null,
+        meter_side: side,
+        gi_pipe_length_m: giPipe,
+        mlc_pipe_length_m: mlcPipe,
+        work_date: workDate,
+        remarks: remarks.trim() || null,
+        meter_photo_path: meterPath,
+        valve_photo_path: valvePath,
+        form_photo_path: formPath,
+        isometric: before?.isometric ?? null,
+      };
+      const editHistory = !before
+        ? [newMeterEdit(profileId, profileName, "created", [])]
+        : wasMeterLocked(before)
+          ? (() => {
+              const changes = meterChanges(before, nextValues);
+              if (meter && before?.meter_photo_path && meterPath === before.meter_photo_path) {
+                changes.push({
+                  field: "meter_photo_path",
+                  label: "Meter photo",
+                  from: "Saved",
+                  to: "Replaced",
+                });
+              }
+              if (valve && before?.valve_photo_path && valvePath === before.valve_photo_path) {
+                changes.push({
+                  field: "valve_photo_path",
+                  label: "Stove photo",
+                  from: "Saved",
+                  to: "Replaced",
+                });
+              }
+              if (formScan && before?.form_photo_path && formPath === before.form_photo_path) {
+                changes.push({
+                  field: "form_photo_path",
+                  label: "GAIL form",
+                  from: "Saved",
+                  to: "Replaced",
+                });
+              }
+              return changes.length
+                ? appendMeterEdit(
+                    before,
+                    newMeterEdit(profileId, profileName, "edited", changes),
+                  )
+                : undefined;
+            })()
+          : undefined;
+
       const row = await saveMeterRecord({
         site_flat_id: flat.id,
         location_id: flat.location_id,
@@ -238,8 +325,9 @@ export function SupervisorMeterWizard({
         valve_photo_path: valvePath,
         form_photo_path: formPath,
         status: isComplete ? "done" : "draft",
-        created_by_profile_id: savedRecord?.created_by_profile_id ?? profileId,
+        created_by_profile_id: before?.created_by_profile_id ?? profileId,
         updated_by_profile_id: profileId,
+        edit_history: editHistory,
       });
       if (!row) throw new Error("Could not save the meter details.");
 
@@ -278,6 +366,54 @@ export function SupervisorMeterWizard({
   const persistRef = useRef(persist);
   persistRef.current = persist;
 
+  const lockRecord = async () => {
+    if (saving || locked) return;
+    if (!complete) {
+      setError(`Still pending: ${missing.join(", ")}`);
+      return;
+    }
+    const res = await persist();
+    if (!res.ok || !res.row) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const entry = newMeterEdit(profileId, profileName, "locked", []);
+      const updated = await setMeterLock(res.row.id, {
+        locked_by_profile_id: profileId,
+        locked_at: new Date().toISOString(),
+        edit_history: appendMeterEdit(res.row, entry),
+      });
+      setSavedRecord(updated);
+      setSaveState("saved");
+      window.setTimeout(() => setSaveState("idle"), 2500);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not lock the record.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const unlockRecord = async () => {
+    if (saving || !locked || !savedRecord) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const entry = newMeterEdit(profileId, profileName, "unlocked", [], "Unlocked to edit");
+      const updated = await setMeterLock(savedRecord.id, {
+        locked_by_profile_id: null,
+        locked_at: null,
+        edit_history: appendMeterEdit(savedRecord, entry),
+      });
+      setSavedRecord(updated);
+      setSaveState("saved");
+      window.setTimeout(() => setSaveState("idle"), 2500);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not unlock the record.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   useEffect(() => {
     const saveOnHide = () => {
       if (document.visibilityState === "hidden") {
@@ -294,6 +430,11 @@ export function SupervisorMeterWizard({
 
   const next = async () => {
     if (saving) return;
+    if (locked && step < STEPS.length - 1) {
+      setStep((s) => Math.min(STEPS.length - 1, s + 1));
+      scrollTop();
+      return;
+    }
     const problem = validateStep();
     if (problem) {
       setError(problem);
@@ -301,12 +442,20 @@ export function SupervisorMeterWizard({
     }
     setError(null);
     if (step === STEPS.length - 1) {
-      if (!hasAny) {
-        setError("Add at least one detail before saving.");
+      if (locked) {
+        await unlockRecord();
         return;
       }
-      const res = await persist();
-      if (res.ok) onSaved();
+      if (!complete) {
+        if (!hasAny) {
+          setError("Add at least one detail before saving.");
+          return;
+        }
+        const res = await persist();
+        if (res.ok) onSaved();
+        return;
+      }
+      await lockRecord();
       return;
     }
     const res = await persist();
@@ -317,6 +466,15 @@ export function SupervisorMeterWizard({
 
   const goBack = async () => {
     if (saving) return;
+    if (locked) {
+      if (step === 0) {
+        onClose();
+        return;
+      }
+      setStep((s) => Math.max(0, s - 1));
+      scrollTop();
+      return;
+    }
     if (hasAny) {
       const res = await persist();
       if (!res.ok) return;
@@ -344,6 +502,10 @@ export function SupervisorMeterWizard({
 
   const exit = async () => {
     if (saving) return;
+    if (locked) {
+      onClose();
+      return;
+    }
     if (hasAny) {
       const res = await persist();
       if (!res.ok) return;
@@ -383,7 +545,7 @@ export function SupervisorMeterWizard({
               disabled={saving}
               className="rounded-xl px-2 py-1 text-xs font-semibold text-slate-500 active:bg-slate-100 disabled:opacity-40"
             >
-              {saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved" : "Save & exit"}
+              {saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved" : locked ? "Close" : "Save & exit"}
             </button>
           </div>
           <div className="mt-2 flex items-center gap-2">
@@ -408,6 +570,17 @@ export function SupervisorMeterWizard({
             <p className="rounded-xl bg-red-50 p-3 text-sm font-medium text-red-700">{error}</p>
           ) : null}
 
+          {locked ? (
+            <div className="rounded-xl bg-amber-50 p-3 text-xs font-medium text-amber-800">
+              Locked by {lockedByName}
+              {lockedAtLabel ? ` on ${lockedAtLabel}` : ""}.{" "}
+              {step === STEPS.length - 1
+                ? "Use Unlock to edit below to make changes."
+                : "Open the Lock step to unlock it for editing."}
+            </div>
+          ) : null}
+
+          <fieldset disabled={locked} className="contents">
           {step === 0 ? (
             <>
               <BigField label="Meter number" hint="Exactly as printed on the meter.">
@@ -502,8 +675,7 @@ export function SupervisorMeterWizard({
                   <div>
                     <p className="text-sm font-bold text-brand-900">Draw the pipe route</p>
                     <p className="mt-0.5 text-[11px] text-brand-800/80">
-                      Start at the regulator. Tap every GI turn and enter its length, then enter the
-                      MLC length once.
+                      Start at the meter ports. Tap every GI and MLC turn and enter its length.
                     </p>
                   </div>
                   <span
@@ -783,6 +955,65 @@ export function SupervisorMeterWizard({
               ) : null}
             </>
           ) : null}
+          </fieldset>
+
+          {step === 7 ? (
+            <>
+              {locked ? (
+                <div className="rounded-2xl bg-amber-50 p-4">
+                  <p className="text-sm font-bold text-amber-800">Record locked</p>
+                  <p className="mt-1 text-xs text-amber-700">
+                    Locked by {lockedByName}
+                    {lockedAtLabel ? ` on ${lockedAtLabel}` : ""}. It can be viewed but not edited
+                    until someone unlocks it.
+                  </p>
+                </div>
+              ) : complete ? (
+                <div className="rounded-2xl bg-emerald-50 p-4">
+                  <p className="text-sm font-bold text-emerald-800">Ready to lock</p>
+                  <p className="mt-1 text-xs text-emerald-700">
+                    All details are complete. Locking keeps this record fixed until someone
+                    unlocks it to edit.
+                  </p>
+                </div>
+              ) : (
+                <div className="rounded-2xl bg-amber-50 p-4">
+                  <p className="text-sm font-bold text-amber-800">Still pending</p>
+                  <p className="mt-1 text-xs text-amber-700">{missing.join(", ")}</p>
+                </div>
+              )}
+
+              <div className="rounded-2xl bg-white p-3 ring-1 ring-slate-200">
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Who recorded it
+                </p>
+                <p className="mt-1 text-sm text-slate-800">
+                  Recorded by <b>{recordedByName}</b>
+                  {savedRecord?.created_at
+                    ? ` · ${new Date(savedRecord.created_at).toLocaleString("en-IN", {
+                        day: "2-digit",
+                        month: "short",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}`
+                    : ""}
+                </p>
+                {locked ? (
+                  <p className="mt-1 text-sm text-slate-800">
+                    Locked by <b>{lockedByName}</b>
+                    {lockedAtLabel ? ` · ${lockedAtLabel}` : ""}
+                  </p>
+                ) : null}
+              </div>
+
+              {savedRecord ? <MeterHistory record={savedRecord} /> : null}
+
+              <p className="rounded-xl bg-slate-50 p-3 text-[11px] leading-relaxed text-slate-500">
+                Unlocking logs the person and time. After an edit, the history shows exactly what
+                changed, so the original and the editor are both clear.
+              </p>
+            </>
+          ) : null}
         </div>
       </div>
 
@@ -816,9 +1047,11 @@ export function SupervisorMeterWizard({
               {saving
                 ? "Saving…"
                 : step === STEPS.length - 1
-                  ? complete
-                    ? "Save & finish"
-                    : "Save as pending"
+                  ? locked
+                    ? "Unlock to edit"
+                    : complete
+                      ? "Lock & finish"
+                      : "Save as pending"
                   : "Next"}
             </Button>
           </div>

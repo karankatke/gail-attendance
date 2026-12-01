@@ -208,6 +208,25 @@ export interface SheetStatus {
   columns: Record<string, SheetField>;
 }
 
+export type MeterEditAction = "created" | "locked" | "unlocked" | "edited";
+
+export interface MeterChange {
+  field: string;
+  label: string;
+  from: string;
+  to: string;
+}
+
+export interface MeterEdit {
+  id: string;
+  at: string;
+  by: string;
+  by_name: string;
+  action: MeterEditAction;
+  changes: MeterChange[];
+  note: string | null;
+}
+
 export interface SiteFlat {
   id: string;
   location_id: string;
@@ -245,6 +264,9 @@ export interface MeterRecord {
   form_photo_path: string | null;
   reported_total_piping_m: number | null;
   isometric: IsometricDrawing | null;
+  locked_by_profile_id: string | null;
+  locked_at: string | null;
+  edit_history: MeterEdit[] | null;
   sheet_status: SheetStatus | null;
   sheet_source: string | null;
   status: MeterStatus;

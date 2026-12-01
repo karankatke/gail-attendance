@@ -38,9 +38,12 @@ No app to install — it's just a website; add it to the home screen if you like
   supervisor card has **Give bata**, so cash can be recorded from Home without opening Reports.
   Below that, only the sites marked for the day are listed, with each worker and who marked them.
 - **Meter details**: supervisors record each flat through a **step-by-step wizard** — Meter,
-  Make &amp; side, Piping, Meter photo, Stove photo, GAIL form, Review. Each step is one screen with
+  Make &amp; side, Piping, Meter photo, Stove photo, GAIL form, Review, **Lock**. Each step is one screen with
   large controls, and the record is **saved as a draft as steps advance**, so partial information is
-  never lost; reopening resumes at the first incomplete step. Meter number is free text, exactly as
+  never lost; reopening resumes at the first incomplete step. The final **Lock** step fixes the
+  finished record: it can be viewed but not edited until someone unlocks it. Locking, unlocking and
+  every edit are kept in a visible history with the person, time and the exact fields changed, so
+  the original recorder and the editor are both clear. Meter number is free text, exactly as
   printed. Flats a supervisor adds by hand can be **edited or deleted**, as long as no meter record
   exists. The owner meter list marks partial records **Incomplete** and lists the **pending fields**,
   and the owner can **edit or complete any meter record**. The owner's site view keeps each flat card
@@ -57,10 +60,11 @@ No app to install — it's just a website; add it to the home screen if you like
     **GI and MLC use the same process** — every MLC bend is measured too. A tappable fittings row
     places a **regulator, isolation valve, appliance valve, union, wall or appliance** at the
     current end of the active run, then drawing continues from there. The drawing is stored as
-    structured data, reopens for edits, auto-scales to fit the job card, and its GI/MLC totals sync
-    into the meter record. Each flat can then produce a printable **job card PDF** (the GAIL form
-    background with the drawing, totals and bill of material filled) and the original **Excel job
-    card** with its grid, logos and layout preserved.
+    structured data, reopens for edits, auto-scales to fit the job card, draws its **own isometric
+    grid** (not the sheet's grid), and its GI/MLC totals sync into the meter record. Each flat can
+    then produce a printable **job card PDF** (the GAIL form background with the drawing, totals and
+    bill of material filled) and the original **Excel job card** with its grid, logos and layout
+    preserved.
   - **For GAIL upload** — two separate per-flat PDFs, available as soon as the photo exists. The
     **meter photo PDF** is the **photo alone, full page, under 1 MB** (no headings or details). The
     **GAIL form PDF** is the scanned form. GI, MLC and **total piping = GI + MLC** stay visible in the

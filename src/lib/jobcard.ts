@@ -143,27 +143,28 @@ export async function buildJobCardPdf(
   doc.text(v.testing, 375, 182.2, { maxWidth: 85 });
   doc.text(v.meterLocation, 520, 181.5, { align: "center", maxWidth: 90 });
 
-  // Drawing (transparent, over the template grid).
+  // Drawing with our own isometric grid, covering the template grid area.
   const isometric = normaliseDrawing(rec.isometric);
   if (rec.isometric) {
     const png = await isometricPngDataUrl(isometric, {
       width: 1600,
-      height: 715,
-      totals: "none",
+      height: 777,
+      totals: "full",
+      background: "#ffffff",
+      grid: true,
     });
-    doc.addImage(png, "PNG", 23, 199, 550.5, 246);
-  }
-
-  // Totals under the drawing.
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(10.2);
-  if (v.gi != null && v.gi > 0) {
-    doc.setTextColor(15, 23, 42);
-    doc.text(`GI PIPE :- ${Number(v.gi).toFixed(2)} m`, 28, 466.5);
-  }
-  if (v.mlc != null && v.mlc > 0) {
-    doc.setTextColor(220, 38, 38);
-    doc.text(`${Number(v.mlc).toFixed(2)} m`, 484, 466.5);
+    doc.addImage(png, "PNG", 23, 199, 550.5, 267);
+  } else {
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(10.2);
+    if (v.gi != null && v.gi > 0) {
+      doc.setTextColor(15, 23, 42);
+      doc.text(`GI PIPE :- ${Number(v.gi).toFixed(2)} m`, 28, 466.5);
+    }
+    if (v.mlc != null && v.mlc > 0) {
+      doc.setTextColor(220, 38, 38);
+      doc.text(`${Number(v.mlc).toFixed(2)} m`, 484, 466.5);
+    }
   }
 
   // Bill of material quantities.
@@ -245,6 +246,8 @@ export async function buildJobCardExcel(
       width: 2400,
       height: 1333,
       totals: "full",
+      background: "#ffffff",
+      grid: true,
     });
     const base64 = png.slice(png.indexOf(",") + 1);
     const imageId = wb.addImage({ base64, extension: "png" });

@@ -3,6 +3,13 @@ import { Button } from "./ui";
 import { useBackLayer } from "../lib/back";
 import { saveIsometricDrawing } from "../lib/db";
 import { todayISO } from "../lib/dates";
+import { useAuth } from "../context/AuthContext";
+import {
+  appendMeterEdit,
+  meterChanges,
+  newMeterEdit,
+  wasMeterLocked,
+} from "../lib/meterHistory";
 import {
   ISO_DIRS,
   ISO_ITEMS,
@@ -75,6 +82,9 @@ export function IsometricEditor({
   const [error, setError] = useState<string | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
   const [outputBusy, setOutputBusy] = useState<"pdf" | "xlsx" | null>(null);
+
+  const { profile } = useAuth();
+  const profileName = profile?.display_name ?? "Supervisor";
 
   const run = drawing[tab];
   const gi = giTotal(drawing);
@@ -185,17 +195,46 @@ export function IsometricEditor({
       setError("Add at least one GI or MLC turn.");
       return null;
     }
+    const before = savedRow ?? record;
+    if (before?.locked_at) {
+      setError("Unlock the record before editing the drawing.");
+      return null;
+    }
     setSaving(true);
     setError(null);
     try {
+      const giValue = drawing.gi.segments.length > 0 ? giTotal(drawing) : null;
+      const mlcValue = drawing.mlc.segments.length > 0 ? mlcTotal(drawing) : null;
+      const nextValues: Partial<MeterRecord> = {
+        ...(before ?? {}),
+        gi_pipe_length_m: giValue ?? before?.gi_pipe_length_m ?? null,
+        mlc_pipe_length_m: mlcValue ?? before?.mlc_pipe_length_m ?? null,
+        isometric: drawing,
+      };
+      const editHistory = !before
+        ? [newMeterEdit(profileId, profileName, "created", [])]
+        : wasMeterLocked(before)
+          ? (() => {
+              const changes = meterChanges(before, nextValues);
+              return changes.length
+                ? appendMeterEdit(
+                    before,
+                    newMeterEdit(profileId, profileName, "edited", changes),
+                  )
+                : undefined;
+            })()
+          : undefined;
+
       const row = await saveIsometricDrawing({
         site_flat_id: flat.id,
         location_id: flat.location_id,
         isometric: drawing,
-        gi_pipe_length_m: drawing.gi.segments.length > 0 ? giTotal(drawing) : null,
-        mlc_pipe_length_m: drawing.mlc.segments.length > 0 ? mlcTotal(drawing) : null,
+        gi_pipe_length_m: giValue,
+        mlc_pipe_length_m: mlcValue,
         work_date: workDate ?? record?.work_date ?? savedRow?.work_date ?? todayISO(),
         updated_by_profile_id: profileId,
+        edit_history: editHistory,
+        created_by_profile_id: before ? undefined : profileId,
       });
       if (!row) throw new Error("Could not save the drawing.");
       setSavedRow(row);

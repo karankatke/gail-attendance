@@ -5,6 +5,7 @@ import type {
   AttendanceStatus,
   DayAttendanceRow,
   LoginEntry,
+  MeterEdit,
   MeterRecord,
   MeterSide,
   MeterStatus,
@@ -252,11 +253,18 @@ export async function saveMeterRecord(input: {
   status: MeterStatus;
   created_by_profile_id: string | null;
   updated_by_profile_id: string | null;
+  locked_by_profile_id?: string | null;
+  locked_at?: string | null;
+  edit_history?: MeterEdit[];
 }): Promise<MeterRecord | null> {
   const client = requireClient();
+  const payload: Record<string, unknown> = { ...input };
+  for (const key of Object.keys(payload)) {
+    if (payload[key] === undefined) delete payload[key];
+  }
   const { data, error } = await client
     .from("meter_records")
-    .upsert(input, { onConflict: "site_flat_id" })
+    .upsert(payload as typeof input, { onConflict: "site_flat_id" })
     .select("*")
     .single();
   if (error) throw error;
@@ -275,9 +283,21 @@ export async function saveIsometricDrawing(input: {
   mlc_pipe_length_m: number | null;
   work_date: string;
   updated_by_profile_id: string;
+  edit_history?: MeterEdit[];
+  created_by_profile_id?: string | null;
 }): Promise<MeterRecord | null> {
   const client = requireClient();
-  const { site_flat_id, location_id, isometric, gi_pipe_length_m, mlc_pipe_length_m, work_date, updated_by_profile_id } = input;
+  const {
+    site_flat_id,
+    location_id,
+    isometric,
+    gi_pipe_length_m,
+    mlc_pipe_length_m,
+    work_date,
+    updated_by_profile_id,
+    edit_history,
+    created_by_profile_id,
+  } = input;
   const patch: Record<string, unknown> = {
     site_flat_id,
     location_id,
@@ -287,10 +307,32 @@ export async function saveIsometricDrawing(input: {
   };
   if (gi_pipe_length_m != null) patch.gi_pipe_length_m = gi_pipe_length_m;
   if (mlc_pipe_length_m != null) patch.mlc_pipe_length_m = mlc_pipe_length_m;
+  if (edit_history) patch.edit_history = edit_history;
+  if (created_by_profile_id !== undefined) patch.created_by_profile_id = created_by_profile_id;
 
   const { data, error } = await client
     .from("meter_records")
     .upsert(patch, { onConflict: "site_flat_id" })
+    .select("*")
+    .single();
+  if (error) throw error;
+  return data as MeterRecord;
+}
+
+/** Lock or unlock a finished record, keeping the edit trail. */
+export async function setMeterLock(
+  recordId: string,
+  patch: {
+    locked_by_profile_id: string | null;
+    locked_at: string | null;
+    edit_history: MeterEdit[];
+  },
+): Promise<MeterRecord> {
+  const client = requireClient();
+  const { data, error } = await client
+    .from("meter_records")
+    .update(patch)
+    .eq("id", recordId)
     .select("*")
     .single();
   if (error) throw error;
