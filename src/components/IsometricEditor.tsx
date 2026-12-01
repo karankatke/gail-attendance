@@ -274,7 +274,7 @@ export function IsometricEditor({
   useBackLayer(!!keypad, () => setKeypad(null));
   useBackLayer(confirmClose, () => setConfirmClose(false));
 
-  const pad: (IsoDir | null)[] = ["left", "up", "in", "out", null, "right", null, "down", null];
+  const pad: (IsoDir | null)[] = ["left", "up", "in", null, null, null, "out", "down", "right"];
 
   return (
     <div className="fixed inset-0 z-[75] flex flex-col bg-slate-100">
