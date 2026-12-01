@@ -1,4 +1,5 @@
 import { requireClient } from "./supabase";
+import type { IsometricDrawing } from "./isometric";
 import type {
   Attendance,
   AttendanceStatus,
@@ -256,6 +257,40 @@ export async function saveMeterRecord(input: {
   const { data, error } = await client
     .from("meter_records")
     .upsert(input, { onConflict: "site_flat_id" })
+    .select("*")
+    .single();
+  if (error) throw error;
+  return data as MeterRecord;
+}
+
+/**
+ * Save the isometric route. Upserts only the drawing and the two synced
+ * totals, so a record that already has photos or dates keeps them.
+ */
+export async function saveIsometricDrawing(input: {
+  site_flat_id: string;
+  location_id: string;
+  isometric: IsometricDrawing;
+  gi_pipe_length_m: number | null;
+  mlc_pipe_length_m: number | null;
+  work_date: string;
+  updated_by_profile_id: string;
+}): Promise<MeterRecord | null> {
+  const client = requireClient();
+  const { site_flat_id, location_id, isometric, gi_pipe_length_m, mlc_pipe_length_m, work_date, updated_by_profile_id } = input;
+  const patch: Record<string, unknown> = {
+    site_flat_id,
+    location_id,
+    isometric,
+    work_date,
+    updated_by_profile_id,
+  };
+  if (gi_pipe_length_m != null) patch.gi_pipe_length_m = gi_pipe_length_m;
+  if (mlc_pipe_length_m != null) patch.mlc_pipe_length_m = mlc_pipe_length_m;
+
+  const { data, error } = await client
+    .from("meter_records")
+    .upsert(patch, { onConflict: "site_flat_id" })
     .select("*")
     .single();
   if (error) throw error;

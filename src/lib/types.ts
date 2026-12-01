@@ -1,3 +1,5 @@
+import type { IsometricDrawing } from "./isometric";
+
 export type RateMode = "day" | "month";
 export type AttendanceStatus = "present" | "half_day" | "absent";
 export type AdjustmentType = "advance" | "deduction" | "bonus";
@@ -242,6 +244,7 @@ export interface MeterRecord {
   valve_photo_path: string | null;
   form_photo_path: string | null;
   reported_total_piping_m: number | null;
+  isometric: IsometricDrawing | null;
   sheet_status: SheetStatus | null;
   sheet_source: string | null;
   status: MeterStatus;

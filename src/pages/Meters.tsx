@@ -5,7 +5,10 @@ import { useAuth } from "../context/AuthContext";
 import { useBackLayer } from "../lib/back";
 import { FlatEditForm } from "../components/FlatEditForm";
 import { MeterRecordForm } from "../components/MeterRecordForm";
+import { IsometricPreview } from "../components/IsometricPreview";
 import { DownloadIcon, ShareIcon } from "../components/icons";
+import { buildJobCardExcel, buildJobCardPdf, jobCardFileName, shareJobCard } from "../lib/jobcard";
+import { giTotal, mlcTotal, normaliseDrawing } from "../lib/isometric";
 import {
   SheetChecklist,
   SheetStatusSummary,
@@ -211,6 +214,7 @@ function SiteMeters({
     record: MeterRecord;
   }[];
   const startedRows = rows.filter((r) => r.record).length;
+  const drawingCount = rows.filter((r) => r.record?.isometric).length;
   const overallPct = rows.length
     ? Math.round(
         (rows.reduce((sum, r) => sum + meterProgress(r.record).done, 0) /
@@ -296,6 +300,9 @@ function SiteMeters({
         </div>
         <p className="text-[11px] text-slate-500">
           {startedRows} started · {doneRows.length} complete · {rows.length} flats
+        </p>
+        <p className="text-[11px] text-slate-500">
+          {drawingCount} pipe drawing{drawingCount === 1 ? "" : "s"} · {rows.length - drawingCount} still to draw
         </p>
         <p className="text-[11px] text-slate-500">
           Each flat has its own <b>meter photo PDF</b> — just the photo, full page and under 1 MB —
@@ -481,7 +488,9 @@ function MeterViewer({
   const [valve, setValve] = useState<string | null>(null);
   const [form, setForm] = useState<string | null>(null);
   const [imagesLoaded, setImagesLoaded] = useState(false);
-  const [busy, setBusy] = useState<"form" | "meter" | "meter-image" | null>(null);
+  const [busy, setBusy] = useState<
+    "form" | "meter" | "meter-image" | "jobcard-pdf" | "jobcard-xlsx" | null
+  >(null);
   const [zoom, setZoom] = useState<string | null>(null);
   const [editOpen, setEditOpen] = useState(false);
 
@@ -529,6 +538,24 @@ function MeterViewer({
     }
   };
 
+  const jobcard = async (kind: "pdf" | "xlsx") => {
+    if (!rec?.isometric) return;
+    setBusy(kind === "pdf" ? "jobcard-pdf" : "jobcard-xlsx");
+    try {
+      if (kind === "pdf") {
+        const doc = await buildJobCardPdf(siteName, row.flat, rec);
+        await shareJobCard(doc, jobCardFileName(siteName, row.flat.flat_number, "pdf"));
+      } else {
+        const blob = await buildJobCardExcel(siteName, row.flat, rec);
+        await shareJobCard(blob, jobCardFileName(siteName, row.flat.flat_number, "xlsx"));
+      }
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : "Could not build the job card.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
   return (
     <Modal title={`Flat ${row.flat.flat_number}`} onClose={onClose} wide>
       <div className="space-y-4">
@@ -560,6 +587,60 @@ function MeterViewer({
               loading={!!rec.meter_photo_path && !meter && !imagesLoaded}
               onZoom={setZoom}
             />
+
+            {rec.isometric ? (
+              <div className="rounded-2xl border border-slate-200 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-medium text-slate-500">Pipe drawing</p>
+                  <p className="text-[10px] font-semibold text-slate-400">
+                    GI {giTotal(normaliseDrawing(rec.isometric)).toFixed(2)} m · MLC{" "}
+                    {mlcTotal(normaliseDrawing(rec.isometric)).toFixed(2)} m
+                  </p>
+                </div>
+                <div className="mt-2 overflow-hidden rounded-xl bg-white ring-1 ring-slate-200">
+                  <IsometricPreview
+                    drawing={normaliseDrawing(rec.isometric)}
+                    className="aspect-[1200/620] w-full"
+                  />
+                </div>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <Button
+                    onClick={() => void jobcard("pdf")}
+                    disabled={!!busy}
+                    className="text-xs"
+                  >
+                    <span className="inline-flex items-center justify-center gap-1.5">
+                      <DownloadIcon />
+                      {busy === "jobcard-pdf" ? "Building…" : "Job card PDF"}
+                    </span>
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    onClick={() => void jobcard("xlsx")}
+                    disabled={!!busy}
+                    className="text-xs"
+                  >
+                    <span className="inline-flex items-center justify-center gap-1.5">
+                      <DownloadIcon />
+                      {busy === "jobcard-xlsx" ? "Building…" : "Job card Excel"}
+                    </span>
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-2xl bg-slate-50 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-[11px] font-medium text-slate-500">Pipe drawing</p>
+                    <p className="text-xs text-slate-400">Not drawn yet.</p>
+                  </div>
+                  <Button variant="secondary" onClick={onEdit} className="text-xs">
+                    Draw route
+                  </Button>
+                </div>
+              </div>
+            )}
+
             <div className="grid gap-4 sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
               <div className="order-2 space-y-3 sm:order-1">
                 <PhotoTile
@@ -601,6 +682,7 @@ function MeterViewer({
                 <InfoRow label="Meter side" value={rec.meter_side ?? "—"} />
                 <InfoRow label="GI piping" value={formatMeters(rec.gi_pipe_length_m)} />
                 <InfoRow label="MLC piping" value={formatMeters(rec.mlc_pipe_length_m)} />
+                <InfoRow label="Pipe drawing" value={rec.isometric ? "Done" : "—"} />
                 <InfoRow
                   label="Total piping"
                   value={totalPiping(rec) != null ? formatMeters(totalPiping(rec)) : "—"}

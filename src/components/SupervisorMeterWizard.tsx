@@ -2,8 +2,11 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, inputClass } from "./ui";
 import { DocumentScanner } from "./DocumentScanner";
 import { LengthInput } from "./LengthInput";
+import { IsometricEditor } from "./IsometricEditor";
+import { IsometricPreview } from "./IsometricPreview";
 import { removeRow, saveMeterRecord } from "../lib/db";
 import { todayISO } from "../lib/dates";
+import { giTotal, mlcTotal, normaliseDrawing } from "../lib/isometric";
 import {
   compressImage,
   meterPhotoUrl,
@@ -84,6 +87,7 @@ export function SupervisorMeterWizard({
     form: false,
   });
   const [scanOpen, setScanOpen] = useState(false);
+  const [isoOpen, setIsoOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -493,18 +497,40 @@ export function SupervisorMeterWizard({
 
           {step === 2 ? (
             <>
-              <LengthInput
-                label="GI piping"
-                value={giPipe}
-                onChange={setGiPipe}
-                hint="Enter feet and inches, or switch to metres."
-              />
-              <LengthInput
-                label="MLC piping"
-                value={mlcPipe}
-                onChange={setMlcPipe}
-                hint="Enter feet and inches, or switch to metres."
-              />
+              <div className="rounded-2xl border-2 border-brand-200 bg-brand-50/60 p-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-bold text-brand-900">Draw the pipe route</p>
+                    <p className="mt-0.5 text-[11px] text-brand-800/80">
+                      Start at the regulator. Tap every GI turn and enter its length, then enter the
+                      MLC length once.
+                    </p>
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                      savedRecord?.isometric
+                        ? "bg-emerald-100 text-emerald-700"
+                        : "bg-white text-brand-700"
+                    }`}
+                  >
+                    {savedRecord?.isometric ? "Done" : "New"}
+                  </span>
+                </div>
+
+                {savedRecord?.isometric ? (
+                  <div className="mt-2 overflow-hidden rounded-xl bg-white ring-1 ring-brand-100">
+                    <IsometricPreview
+                      drawing={normaliseDrawing(savedRecord.isometric)}
+                      className="aspect-[1200/620] w-full"
+                    />
+                  </div>
+                ) : null}
+
+                <Button onClick={() => setIsoOpen(true)} className="mt-2 w-full py-3">
+                  {savedRecord?.isometric ? "Open drawing" : "Start drawing"}
+                </Button>
+              </div>
+
               <div className="rounded-2xl bg-brand-50 p-4 text-center">
                 <p className="text-xs font-medium text-brand-700">Total piping for this flat</p>
                 <p className="mt-1 text-3xl font-bold text-brand-900">
@@ -512,6 +538,26 @@ export function SupervisorMeterWizard({
                 </p>
                 <p className="text-[11px] text-brand-700">GI + MLC</p>
               </div>
+
+              <details className="rounded-xl border border-slate-200 bg-white p-3">
+                <summary className="cursor-pointer text-xs font-semibold text-slate-600">
+                  Enter totals without drawing
+                </summary>
+                <div className="mt-3 space-y-3">
+                  <LengthInput
+                    label="GI piping"
+                    value={giPipe}
+                    onChange={setGiPipe}
+                    hint="Enter feet and inches, or switch to metres."
+                  />
+                  <LengthInput
+                    label="MLC piping"
+                    value={mlcPipe}
+                    onChange={setMlcPipe}
+                    hint="Enter feet and inches, or switch to metres."
+                  />
+                </div>
+              </details>
             </>
           ) : null}
 
@@ -659,6 +705,17 @@ export function SupervisorMeterWizard({
                   onEdit={() => editStep(2)}
                 />
                 <ReviewRow
+                  label="Pipe drawing"
+                  value={
+                    savedRecord?.isometric
+                      ? `GI ${giTotal(normaliseDrawing(savedRecord.isometric)).toFixed(2)} m · MLC ${
+                          mlcTotal(normaliseDrawing(savedRecord.isometric)).toFixed(2)
+                        } m`
+                      : "Not drawn"
+                  }
+                  onEdit={() => editStep(2)}
+                />
+                <ReviewRow
                   label="Meter photo"
                   value={hasMeter ? "Added" : "Pending"}
                   onEdit={() => editStep(3)}
@@ -778,6 +835,22 @@ export function SupervisorMeterWizard({
             setScanOpen(false);
             setStep(6);
             scrollTop();
+          }}
+        />
+      ) : null}
+
+      {isoOpen ? (
+        <IsometricEditor
+          siteName={siteName}
+          flat={flat}
+          record={savedRecord}
+          profileId={profileId}
+          workDate={workDate}
+          onClose={() => setIsoOpen(false)}
+          onSaved={(row) => {
+            setSavedRecord(row);
+            if (row.gi_pipe_length_m != null) setGiPipe(row.gi_pipe_length_m);
+            if (row.mlc_pipe_length_m != null) setMlcPipe(row.mlc_pipe_length_m);
           }}
         />
       ) : null}

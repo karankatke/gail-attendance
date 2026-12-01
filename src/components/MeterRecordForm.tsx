@@ -2,9 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { Button, Field, Modal, inputClass } from "./ui";
 import { DocumentScanner } from "./DocumentScanner";
 import { DownloadIcon, ShareIcon } from "./icons";
+import { IsometricEditor } from "./IsometricEditor";
+import { IsometricPreview } from "./IsometricPreview";
 import { removeRow, saveMeterRecord } from "../lib/db";
 import { todayISO } from "../lib/dates";
 import { buildFormPdf, buildMeterPhotoPdf, pdfFileName, sharePdf } from "../lib/pdf";
+import { buildJobCardExcel, buildJobCardPdf, jobCardFileName, shareJobCard } from "../lib/jobcard";
+import { normaliseDrawing } from "../lib/isometric";
 import {
   compressImage,
   isRecordComplete,
@@ -16,7 +20,7 @@ import {
 import { LengthInput } from "./LengthInput";
 import type { MeterRecord, MeterSide, SiteFlat } from "../lib/types";
 
-type PdfBusy = "form" | "meter" | "meter-image" | null;
+type PdfBusy = "form" | "meter" | "meter-image" | "jobcard-pdf" | "jobcard-xlsx" | null;
 
 async function compressPreview(file: File): Promise<{ blob: Blob; url: string }> {
   const blob = await compressImage(file);
@@ -151,6 +155,8 @@ export function MeterRecordForm({
   const [removed, setRemoved] = useState({ meter: false, valve: false, form: false });
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [saved, setSaved] = useState<MeterRecord | null>(null);
+  const [isoOpen, setIsoOpen] = useState(false);
+  const [isoRecord, setIsoRecord] = useState<MeterRecord | null>(null);
   const [busy, setBusy] = useState(false);
   const [pdfBusy, setPdfBusy] = useState<PdfBusy>(null);
   const [error, setError] = useState<string | null>(null);
@@ -175,6 +181,7 @@ export function MeterRecordForm({
   const hasMeter = !removed.meter && (!!meter || (!!remoteMeter && !!record?.meter_photo_path));
   const hasValve = !removed.valve && (!!valve || (!!remoteValve && !!record?.valve_photo_path));
   const hasForm = !removed.form && (!!formScan || (!!remoteForm && !!record?.form_photo_path));
+  const drawingRecord = isoRecord ?? saved ?? record;
 
   const changePhoto = (
     kind: "meter" | "valve",
@@ -332,6 +339,29 @@ export function MeterRecordForm({
     }
   };
 
+  const downloadJobCard = async (kind: "pdf" | "xlsx") => {
+    const rec = isoRecord ?? saved ?? record;
+    if (!rec?.isometric) {
+      setError("Draw the pipe route first.");
+      return;
+    }
+    setPdfBusy(kind === "pdf" ? "jobcard-pdf" : "jobcard-xlsx");
+    setError(null);
+    try {
+      if (kind === "pdf") {
+        const doc = await buildJobCardPdf(siteName, flat, rec);
+        await shareJobCard(doc, jobCardFileName(siteName, flat.flat_number, "pdf"));
+      } else {
+        const blob = await buildJobCardExcel(siteName, flat, rec);
+        await shareJobCard(blob, jobCardFileName(siteName, flat.flat_number, "xlsx"));
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not build the job card.");
+    } finally {
+      setPdfBusy(null);
+    }
+  };
+
   const del = async () => {
     if (!record) return;
     setBusy(true);
@@ -379,6 +409,16 @@ export function MeterRecordForm({
               Add the missing details
             </Button>
           ) : null}
+
+          {saved.isometric ? (
+            <div className="overflow-hidden rounded-xl bg-white ring-1 ring-slate-200">
+              <IsometricPreview
+                drawing={normaliseDrawing(saved.isometric)}
+                className="aspect-[1200/620] w-full"
+              />
+            </div>
+          ) : null}
+
           <div className="space-y-2">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
               For GAIL upload
@@ -421,6 +461,32 @@ export function MeterRecordForm({
                   {pdfBusy === "meter-image" ? "Preparing…" : "Share meter photo"}
                 </span>
               </Button>
+            ) : null}
+            {saved.isometric ? (
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <Button
+                  variant="secondary"
+                  onClick={() => void downloadJobCard("pdf")}
+                  disabled={!!pdfBusy}
+                  className="text-xs"
+                >
+                  <span className="inline-flex items-center justify-center gap-1.5">
+                    <DownloadIcon />
+                    {pdfBusy === "jobcard-pdf" ? "Building…" : "Job card PDF"}
+                  </span>
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => void downloadJobCard("xlsx")}
+                  disabled={!!pdfBusy}
+                  className="text-xs"
+                >
+                  <span className="inline-flex items-center justify-center gap-1.5">
+                    <DownloadIcon />
+                    {pdfBusy === "jobcard-xlsx" ? "Building…" : "Job card Excel"}
+                  </span>
+                </Button>
+              </div>
             ) : null}
           </div>
           {error ? (
@@ -537,6 +603,64 @@ export function MeterRecordForm({
             <p className="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700">
               Total piping: <b>{(giPipe + mlcPipe).toFixed(2)} m</b> (GI + MLC)
             </p>
+          ) : null}
+        </div>
+
+        <div className="rounded-xl border border-slate-200 p-3">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-xs font-medium text-slate-600">Pipe drawing (isometric)</p>
+              <p className="text-[11px] text-slate-400">
+                Tap every GI turn and its length. MLC is one end-to-end length.
+              </p>
+            </div>
+            <span
+              className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                drawingRecord?.isometric
+                  ? "bg-emerald-50 text-emerald-700"
+                  : "bg-slate-100 text-slate-500"
+              }`}
+            >
+              {drawingRecord?.isometric ? "Done" : "Optional"}
+            </span>
+          </div>
+
+          {drawingRecord?.isometric ? (
+            <div className="mt-2 overflow-hidden rounded-lg bg-white ring-1 ring-slate-200">
+              <IsometricPreview
+                drawing={normaliseDrawing(drawingRecord.isometric)}
+                className="aspect-[1200/620] w-full"
+              />
+            </div>
+          ) : null}
+
+          <Button
+            variant={drawingRecord?.isometric ? "secondary" : "primary"}
+            onClick={() => setIsoOpen(true)}
+            className="mt-2 w-full text-xs"
+          >
+            {drawingRecord?.isometric ? "Edit drawing" : "Draw the pipe route"}
+          </Button>
+
+          {drawingRecord?.isometric ? (
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <Button
+                variant="secondary"
+                onClick={() => void downloadJobCard("pdf")}
+                disabled={!!pdfBusy}
+                className="text-xs"
+              >
+                {pdfBusy === "jobcard-pdf" ? "Building…" : "Job card PDF"}
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => void downloadJobCard("xlsx")}
+                disabled={!!pdfBusy}
+                className="text-xs"
+              >
+                {pdfBusy === "jobcard-xlsx" ? "Building…" : "Job card Excel"}
+              </Button>
+            </div>
           ) : null}
         </div>
 
@@ -692,6 +816,22 @@ export function MeterRecordForm({
             setFormScan({ blob, url });
             setRemoved((r) => ({ ...r, form: false }));
             setScanOpen(false);
+          }}
+        />
+      ) : null}
+
+      {isoOpen ? (
+        <IsometricEditor
+          siteName={siteName}
+          flat={flat}
+          record={drawingRecord ?? null}
+          profileId={profileId}
+          workDate={workDate}
+          onClose={() => setIsoOpen(false)}
+          onSaved={(row) => {
+            setIsoRecord(row);
+            if (row.gi_pipe_length_m != null) setGiPipe(row.gi_pipe_length_m);
+            if (row.mlc_pipe_length_m != null) setMlcPipe(row.mlc_pipe_length_m);
           }}
         />
       ) : null}

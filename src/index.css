@@ -29,3 +29,9 @@ select,
 textarea {
   font-size: 16px; /* prevent iOS zoom on focus */
 }
+
+.iso-preview svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
