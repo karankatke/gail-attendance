@@ -675,7 +675,8 @@ export function SupervisorMeterWizard({
                   <div>
                     <p className="text-sm font-bold text-brand-900">Draw the pipe route</p>
                     <p className="mt-0.5 text-[11px] text-brand-800/80">
-                      Start at the meter ports. Tap every GI and MLC turn and enter its length.
+                      Start at the meter ports. Measure every GI turn; tap MLC directions and
+                      enter the final MLC length.
                     </p>
                   </div>
                   <span

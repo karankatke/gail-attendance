@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Button } from "./ui";
 import { useBackLayer } from "../lib/back";
 import { saveIsometricDrawing } from "../lib/db";
@@ -21,18 +21,22 @@ import {
   isometricSvg,
   mlcTotal,
   newItem,
+  newMlcSegment,
   newSegment,
   normaliseDrawing,
   round2,
   type IsoDir,
+  type IsoItem,
   type IsometricDrawing,
+  type IsoRun,
   type IsoItemType,
+  type MlcRun,
 } from "../lib/isometric";
 import { buildJobCardExcel, buildJobCardPdf, jobCardFileName, shareJobCard } from "../lib/jobcard";
 import type { MeterRecord, SiteFlat } from "../lib/types";
 
 type RunKey = "gi" | "mlc";
-type Keypad = { run: RunKey; dir: IsoDir; editId: string | null };
+type Keypad = { mode: "gi"; dir: IsoDir; editId: string | null } | { mode: "mlc" };
 
 const METRE_CHIPS = [0.3, 0.5, 0.8, 1, 1.5, 2, 3];
 const FEET_CHIPS = [1, 2, 3, 4, 5, 6, 8, 10];
@@ -87,7 +91,9 @@ export function IsometricEditor({
   const { profile } = useAuth();
   const profileName = profile?.display_name ?? "Supervisor";
 
-  const run = drawing[tab];
+  const giRun = drawing.gi;
+  const mlcRun = drawing.mlc;
+  const items = tab === "gi" ? giRun.items : mlcRun.items;
   const gi = giTotal(drawing);
   const mlc = mlcTotal(drawing);
   const total = round2(gi + mlc);
@@ -120,15 +126,29 @@ export function IsometricEditor({
     setError(null);
   };
 
-  const withRun = (runKey: RunKey, nextRun: IsometricDrawing["gi"]): IsometricDrawing =>
-    runKey === "gi" ? { ...drawing, gi: nextRun } : { ...drawing, mlc: nextRun };
+  const withGi = (next: IsoRun): IsometricDrawing => ({ ...drawing, gi: next });
+  const withMlc = (next: MlcRun): IsometricDrawing => ({ ...drawing, mlc: next });
+  const withItems = (runKey: RunKey, nextItems: IsoItem[]): IsometricDrawing =>
+    runKey === "gi"
+      ? withGi({ ...giRun, items: nextItems })
+      : withMlc({ ...mlcRun, items: nextItems });
 
-  const openSegmentKeypad = (runKey: RunKey, dir: IsoDir, editId: string | null = null) => {
-    const existing = editId
-      ? drawing[runKey].segments.find((s) => s.id === editId) ?? null
-      : null;
-    setKeypad({ run: runKey, dir, editId });
+  const openSegmentKeypad = (dir: IsoDir, editId: string | null = null) => {
+    const existing = editId ? giRun.segments.find((s) => s.id === editId) ?? null : null;
+    setKeypad({ mode: "gi", dir, editId });
     setInput(existing ? String(existing.length_m) : "");
+    setUnit("m");
+    setKeypadError(null);
+  };
+
+  const addMlcDirection = (dir: IsoDir) => {
+    commit(withMlc({ ...mlcRun, segments: [...mlcRun.segments, newMlcSegment(dir)] }));
+    if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate?.(8);
+  };
+
+  const openMlcKeypad = () => {
+    setKeypad({ mode: "mlc" });
+    setInput(mlcRun.total_m != null ? String(mlcRun.total_m) : "");
     setUnit("m");
     setKeypadError(null);
   };
@@ -144,24 +164,22 @@ export function IsometricEditor({
       return;
     }
     if (!keypad) return;
-    const current = drawing[keypad.run];
-    const segments = keypad.editId
-      ? current.segments.map((s) => (s.id === keypad.editId ? { ...s, length_m: metres } : s))
-      : [...current.segments, newSegment(keypad.dir, metres)];
-    commit(withRun(keypad.run, { ...current, segments }));
+    if (keypad.mode === "mlc") {
+      commit(withMlc({ ...mlcRun, total_m: metres }));
+    } else {
+      const segments = keypad.editId
+        ? giRun.segments.map((s) => (s.id === keypad.editId ? { ...s, length_m: metres } : s))
+        : [...giRun.segments, newSegment(keypad.dir, metres)];
+      commit(withGi({ ...giRun, segments }));
+    }
     setKeypad(null);
     setError(null);
   };
 
-  const addItem = (type: IsoItemType, after = drawing[tab].segments.length) => {
-    const current = drawing[tab];
-    const at = Math.max(0, Math.min(current.segments.length, Math.round(after)));
-    commit(
-      withRun(tab, {
-        ...current,
-        items: [...current.items, newItem(type, at)],
-      }),
-    );
+  const addItem = (type: IsoItemType, after?: number) => {
+    const segmentCount = tab === "gi" ? giRun.segments.length : mlcRun.segments.length;
+    const at = Math.max(0, Math.min(segmentCount, Math.round(after ?? segmentCount)));
+    commit(withItems(tab, [...items, newItem(type, at)]));
     setItemFlash(
       `${ISO_ITEMS[type].label} added ${
         at === 0 ? "at the meter port" : `after turn ${at}`
@@ -172,20 +190,28 @@ export function IsometricEditor({
     setFittingAt(null);
   };
 
-  const removeItem = (runKey: RunKey, id: string) => {
-    const current = drawing[runKey];
-    commit(withRun(runKey, { ...current, items: current.items.filter((i) => i.id !== id) }));
+  const removeItem = (id: string) => {
+    commit(withItems(tab, items.filter((i) => i.id !== id)));
   };
 
   const removeSegment = (runKey: RunKey, id: string) => {
-    const current = drawing[runKey];
-    const index = current.segments.findIndex((s) => s.id === id);
-    if (index < 0) return;
-    const segments = current.segments.filter((_, i) => i !== index);
-    const items = current.items
-      .map((item) => (item.after > index ? { ...item, after: item.after - 1 } : item))
-      .filter((item) => item.after <= segments.length);
-    commit(withRun(runKey, { segments, items }));
+    if (runKey === "gi") {
+      const index = giRun.segments.findIndex((s) => s.id === id);
+      if (index < 0) return;
+      const segments = giRun.segments.filter((_, i) => i !== index);
+      const nextItems = giRun.items
+        .map((item) => (item.after > index ? { ...item, after: item.after - 1 } : item))
+        .filter((item) => item.after <= segments.length);
+      commit(withGi({ ...giRun, segments, items: nextItems }));
+    } else {
+      const index = mlcRun.segments.findIndex((s) => s.id === id);
+      if (index < 0) return;
+      const segments = mlcRun.segments.filter((_, i) => i !== index);
+      const nextItems = mlcRun.items
+        .map((item) => (item.after > index ? { ...item, after: item.after - 1 } : item))
+        .filter((item) => item.after <= segments.length);
+      commit(withMlc({ ...mlcRun, segments, items: nextItems }));
+    }
   };
 
   const undoLast = () => {
@@ -211,7 +237,7 @@ export function IsometricEditor({
     setError(null);
     try {
       const giValue = drawing.gi.segments.length > 0 ? giTotal(drawing) : null;
-      const mlcValue = drawing.mlc.segments.length > 0 ? mlcTotal(drawing) : null;
+      const mlcValue = mlcRun.total_m;
       const nextValues: Partial<MeterRecord> = {
         ...(before ?? {}),
         gi_pipe_length_m: giValue ?? before?.gi_pipe_length_m ?? null,
@@ -324,7 +350,7 @@ export function IsometricEditor({
   const pad: (IsoDir | null)[] = ["left", "up", "in", null, null, null, "out", "down", "right"];
 
   const renderFittings = (after: number) =>
-    run.items
+    items
       .filter((item) => item.after === after)
       .map((item) => (
         <div
@@ -339,7 +365,7 @@ export function IsometricEditor({
             {ISO_ITEMS[item.type].label}
           </p>
           <button
-            onClick={() => removeItem(tab, item.id)}
+            onClick={() => removeItem(item.id)}
             className="rounded-lg px-2 py-1 text-sm font-semibold text-slate-400 active:bg-slate-100"
             aria-label="Remove fitting"
           >
@@ -356,6 +382,14 @@ export function IsometricEditor({
       >
         + Add fitting {after === 0 ? "at the meter port" : `after turn ${after}`}
       </button>
+    </div>
+  );
+
+  const flowRow = (id: string, after: number, content: ReactNode) => (
+    <div key={id} className="space-y-2">
+      {content}
+      {renderFittings(after)}
+      {renderAddFitting(after)}
     </div>
   );
 
@@ -495,10 +529,14 @@ export function IsometricEditor({
             <div className="mb-2 flex items-center justify-between gap-2">
               <div>
                 <p className="text-sm font-bold text-slate-900">Tap the next direction</p>
-                <p className="text-[11px] text-slate-400">Each tap asks for that turn&rsquo;s length.</p>
+                <p className="text-[11px] text-slate-400">
+                  {tab === "gi"
+                    ? "Each tap asks for that turn's length."
+                    : "Each tap moves the red line one step. Enter the final length below."}
+                </p>
               </div>
               <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
-                {run.segments.length} turns
+                {tab === "gi" ? giRun.segments.length : mlcRun.segments.length} turns
               </span>
             </div>
 
@@ -518,7 +556,9 @@ export function IsometricEditor({
                 return (
                   <button
                     key={dir}
-                    onClick={() => openSegmentKeypad(tab, dir)}
+                    onClick={() =>
+                      tab === "gi" ? openSegmentKeypad(dir) : addMlcDirection(dir)
+                    }
                     className={`flex h-[64px] flex-col items-center justify-center rounded-2xl border-2 font-bold transition active:scale-[0.97] ${
                       tab === "gi"
                         ? "border-slate-200 bg-white text-slate-800 active:border-brand-500 active:bg-brand-50"
@@ -564,63 +604,82 @@ export function IsometricEditor({
               {renderFittings(0)}
               {renderAddFitting(0)}
 
-              {run.segments.map((seg, index) => {
-                const after = index + 1;
-                return (
-                  <div key={seg.id} className="space-y-2">
-                    <div
-                      className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 ${
-                        tab === "gi"
-                          ? "border-slate-100 bg-slate-50/60"
-                          : "border-red-100 bg-red-50/40"
-                      }`}
-                    >
-                      <span
-                        className={`w-5 text-center text-base ${
-                          tab === "gi" ? "text-slate-700" : "text-red-600"
-                        }`}
-                      >
-                        {ISO_DIRS[seg.dir].arrow}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p
-                          className={`text-[11px] ${
-                            tab === "gi" ? "text-slate-400" : "text-red-400"
-                          }`}
+              {tab === "gi"
+                ? giRun.segments.map((seg, index) =>
+                    flowRow(
+                      seg.id,
+                      index + 1,
+                      <div className="flex items-center gap-2 rounded-xl border border-slate-100 bg-slate-50/60 px-2.5 py-2">
+                        <span className="w-5 text-center text-base text-slate-700">
+                          {ISO_DIRS[seg.dir].arrow}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[11px] text-slate-400">Turn {index + 1}</p>
+                          <p className="text-sm font-semibold text-slate-800">
+                            {ISO_DIRS[seg.dir].label} · {seg.length_m.toFixed(2)} m
+                          </p>
+                        </div>
+                        <button
+                          onClick={() => openSegmentKeypad(seg.dir, seg.id)}
+                          className="rounded-lg px-2 py-1 text-[11px] font-semibold text-brand-700 active:bg-slate-100"
                         >
-                          Turn {index + 1}
-                        </p>
-                        <p
-                          className={`text-sm font-semibold ${
-                            tab === "gi" ? "text-slate-800" : "text-red-800"
-                          }`}
+                          Edit
+                        </button>
+                        <button
+                          onClick={() => removeSegment("gi", seg.id)}
+                          className="rounded-lg px-2 py-1 text-sm font-semibold text-slate-400 active:bg-slate-100"
+                          aria-label="Remove turn"
                         >
-                          {ISO_DIRS[seg.dir].label} · {seg.length_m.toFixed(2)} m
-                        </p>
-                      </div>
-                      <button
-                        onClick={() => openSegmentKeypad(tab, seg.dir, seg.id)}
-                        className={`rounded-lg px-2 py-1 text-[11px] font-semibold active:bg-slate-100 ${
-                          tab === "gi" ? "text-brand-700" : "text-red-600"
-                        }`}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        onClick={() => removeSegment(tab, seg.id)}
-                        className="rounded-lg px-2 py-1 text-sm font-semibold text-slate-400 active:bg-slate-100"
-                        aria-label="Remove turn"
-                      >
-                        ×
-                      </button>
-                    </div>
-
-                    {renderFittings(after)}
-                    {renderAddFitting(after)}
-                  </div>
-                );
-              })}
+                          ×
+                        </button>
+                      </div>,
+                    ),
+                  )
+                : mlcRun.segments.map((seg, index) =>
+                    flowRow(
+                      seg.id,
+                      index + 1,
+                      <div className="flex items-center gap-2 rounded-xl border border-red-100 bg-red-50/40 px-2.5 py-2">
+                        <span className="w-5 text-center text-base text-red-600">
+                          {ISO_DIRS[seg.dir].arrow}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[11px] text-red-400">Turn {index + 1}</p>
+                          <p className="text-sm font-semibold text-red-800">
+                            {ISO_DIRS[seg.dir].label}
+                          </p>
+                        </div>
+                        <button
+                          onClick={() => removeSegment("mlc", seg.id)}
+                          className="rounded-lg px-2 py-1 text-sm font-semibold text-red-400 active:bg-red-100"
+                          aria-label="Remove turn"
+                        >
+                          ×
+                        </button>
+                      </div>,
+                    ),
+                  )}
             </div>
+
+            {tab === "mlc" ? (
+              <div className="mt-3 rounded-xl border border-red-100 bg-red-50/50 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-semibold text-red-800">Final MLC length</p>
+                    <p className="text-[11px] text-red-500">Measured once, end to end.</p>
+                  </div>
+                  <button
+                    onClick={openMlcKeypad}
+                    className="rounded-xl bg-red-600 px-3 py-2 text-xs font-bold text-white active:bg-red-700"
+                  >
+                    {mlcRun.total_m != null ? "Change" : "Enter length"}
+                  </button>
+                </div>
+                <p className="mt-2 text-center text-2xl font-bold text-red-700">
+                  {mlcRun.total_m != null ? `${mlcRun.total_m.toFixed(2)} m` : "—"}
+                </p>
+              </div>
+            ) : null}
           </div>
 
           {savedRow?.isometric ? (
@@ -672,9 +731,9 @@ export function IsometricEditor({
           ) : null}
 
           <p className="px-2 text-center text-[10px] leading-relaxed text-slate-400">
-            GI and MLC are measured the same way: one length per turn. Tap a fitting to place it at
-            the current end, then continue. The drawing auto-scales to fit the job card and keeps
-            the turns and lengths unchanged.
+            GI is measured turn by turn. MLC is direction-only: each tap is one step, and the final
+            MLC length is entered once. Tap a fitting to place it at the current end, then continue.
+            The drawing auto-scales to fit the job card and keeps the turns and lengths unchanged.
           </p>
         </div>
       </div>
@@ -754,12 +813,16 @@ export function IsometricEditor({
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <p className="text-sm font-bold text-slate-900">
-                    {ISO_DIRS[keypad.dir].arrow} {ISO_DIRS[keypad.dir].label} turn
+                    {keypad.mode === "mlc"
+                      ? "MLC length"
+                      : `${ISO_DIRS[keypad.dir].arrow} ${ISO_DIRS[keypad.dir].label} turn`}
                   </p>
                   <p className="text-[11px] text-slate-400">
-                    {keypad.editId
-                      ? "Change this turn's length."
-                      : `Enter the length of this ${keypad.run.toUpperCase()} turn.`}
+                    {keypad.mode === "mlc"
+                      ? "Measure the whole MLC run once."
+                      : keypad.editId
+                        ? "Change this turn's length."
+                        : "Enter the length of this GI turn."}
                   </p>
                 </div>
                 <div className="flex rounded-lg bg-slate-100 p-0.5">
@@ -840,7 +903,11 @@ export function IsometricEditor({
                   Cancel
                 </Button>
                 <Button onClick={confirmKeypad} className="flex-1 py-3">
-                  {keypad.editId ? "Save turn" : "Add turn"}
+                  {keypad.mode === "mlc"
+                    ? "Set MLC length"
+                    : keypad.editId
+                      ? "Save turn"
+                      : "Add turn"}
                 </Button>
               </div>
             </div>

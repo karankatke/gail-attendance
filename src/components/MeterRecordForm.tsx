@@ -723,7 +723,7 @@ export function MeterRecordForm({
             <div>
               <p className="text-xs font-medium text-slate-600">Pipe drawing (isometric)</p>
               <p className="text-[11px] text-slate-400">
-                Tap every GI and MLC turn and enter its length.
+                Measure every GI turn; tap MLC directions and enter the final MLC length.
               </p>
             </div>
             <span

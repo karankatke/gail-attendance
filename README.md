@@ -56,15 +56,18 @@ No app to install — it's just a website; add it to the home screen if you like
   corners, and the page can be adjusted or retaken.
   - **Pipe drawing &amp; job card** — the meter is drawn with two small top ports at its edges
     (**GI** on the left, **MLC** on the right), and measurement starts at the port tips. Tap the six
-    isometric directions (**UP/DH**, **LEFT/R**, **IN/OUT**) for every turn and enter that turn's
-    length. **GI and MLC use the same process** — every MLC bend is measured too. A tappable fittings
-    row adds a **regulator, service regulator (SR), isolation valve, appliance valve, union, wall or
-    appliance** at the end, and every joint in the **Flow** list has an **Add fitting** button so a
-    missed fitting can be inserted between any two turns. The drawing is stored as structured data,
-    reopens for edits, auto-scales to fit the job card, draws its **own isometric grid** (not the
-    sheet's grid), and its GI/MLC totals sync into the meter record. Each flat can then produce a
-    printable **job card PDF** (the GAIL form background with the drawing, totals and bill of
-    material filled) and the original **Excel job card** with its grid, logos and layout preserved.
+    isometric directions (**UP/DH**, **LEFT/R**, **IN/OUT**) for every GI turn and enter that turn's
+    length. **GI is measured turn by turn.** The MLC is a flexible pipe: tap its directions only,
+    each tap moves the red line one constant step, and enter the **single final MLC length** at the
+    end. Both runs are drawn on the **same isometric graph**; the MLC is labelled schematic. A
+    tappable fittings row adds a **regulator, service regulator (SR), isolation valve, appliance
+    valve, union, wall or stove** at the end, and every joint in the **Flow** list has an **Add
+    fitting** button so a missed fitting can be inserted between any two turns. The drawing is
+    stored as structured data, reopens for edits, auto-scales to fit the job card, draws its **own
+    isometric grid** (not the sheet's grid), and its GI/MLC totals sync into the meter record. Each
+    flat can then produce a printable **job card PDF** (the GAIL form background with the drawing,
+    totals and bill of material filled) and the original **Excel job card** with its grid, logos and
+    layout preserved.
   - **For GAIL upload** — two separate per-flat PDFs, available as soon as the photo exists. The
     **meter photo PDF** is the **photo alone, full page, under 1 MB** (no headings or details). The
     **GAIL form PDF** is the scanned form. GI, MLC and **total piping = GI + MLC** stay visible in the

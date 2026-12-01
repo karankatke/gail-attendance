@@ -1,6 +1,6 @@
 import type { jsPDF } from "jspdf";
 import { parseISO } from "./dates";
-import { giTotal, isometricPngDataUrl, mlcTotal, normaliseDrawing } from "./isometric";
+import { giTotal, isometricJpegDataUrl, mlcTotal, normaliseDrawing } from "./isometric";
 import type { MeterRecord, SiteFlat } from "./types";
 
 const BASE = import.meta.env.BASE_URL;
@@ -48,7 +48,7 @@ function jobCardValues(
   const drawingGi =
     drawing && drawing.gi.segments.length > 0 ? giTotal(drawing) : null;
   const drawingMlc =
-    drawing && drawing.mlc.segments.length > 0 ? mlcTotal(drawing) : null;
+    drawing && drawing.mlc.total_m != null ? mlcTotal(drawing) : null;
   return {
     bp: valueOf(flat.bp_number),
     street: valueOf(siteName),
@@ -146,14 +146,14 @@ export async function buildJobCardPdf(
   // Drawing with our own isometric grid, covering the template grid area.
   const isometric = normaliseDrawing(rec.isometric);
   if (rec.isometric) {
-    const png = await isometricPngDataUrl(isometric, {
-      width: 1600,
-      height: 777,
+    const jpg = await isometricJpegDataUrl(isometric, {
+      width: 1500,
+      height: 728,
       totals: "full",
       background: "#ffffff",
       grid: true,
     });
-    doc.addImage(png, "PNG", 23, 199, 550.5, 267);
+    doc.addImage(jpg, "JPEG", 23, 199, 550.5, 267);
   } else {
     doc.setFont("helvetica", "bold");
     doc.setFontSize(10.2);
@@ -242,15 +242,15 @@ export async function buildJobCardExcel(
   }
 
   if (rec.isometric) {
-    const png = await isometricPngDataUrl(normaliseDrawing(rec.isometric), {
+    const jpg = await isometricJpegDataUrl(normaliseDrawing(rec.isometric), {
       width: 2400,
       height: 1333,
       totals: "full",
       background: "#ffffff",
       grid: true,
     });
-    const base64 = png.slice(png.indexOf(",") + 1);
-    const imageId = wb.addImage({ base64, extension: "png" });
+    const base64 = jpg.slice(jpg.indexOf(",") + 1);
+    const imageId = wb.addImage({ base64, extension: "jpeg" });
     // Match the merged A12:L60 drawing box (2711 x 1504 pt ≈ 3615 x 2006 px).
     ws.addImage(imageId, {
       tl: { col: 0, row: 11 },
