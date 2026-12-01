@@ -19,6 +19,7 @@ export interface IsoSegment {
 
 export type IsoItemType =
   | "regulator"
+  | "service_regulator"
   | "isolation"
   | "av"
   | "union"
@@ -65,6 +66,11 @@ export const ISO_ITEMS: Record<
   { label: string; short: string; hint: string }
 > = {
   regulator: { label: "Regulator", short: "R", hint: "Pressure regulator" },
+  service_regulator: {
+    label: "Service regulator",
+    short: "SR",
+    hint: "Service regulator",
+  },
   isolation: { label: "Isolation valve", short: "IV", hint: "Isolation valve" },
   av: { label: "App. valve", short: "AV", hint: "Appliance valve" },
   union: { label: "Union", short: "U", hint: "Pipe union" },
@@ -74,6 +80,7 @@ export const ISO_ITEMS: Record<
 
 export const ISO_ITEM_ORDER: IsoItemType[] = [
   "regulator",
+  "service_regulator",
   "isolation",
   "av",
   "union",
@@ -237,9 +244,9 @@ interface Pt {
 // Meter dimensions in metres. The two ports sit on the top edge.
 const METER_W = 1.0;
 const METER_H = 0.62;
-const PORT_W = 0.14;
-const PORT_H = 0.18;
-const PORT_X = 0.26;
+const PORT_W = 0.08;
+const PORT_H = 0.14;
+const PORT_X = METER_W / 2 - PORT_W / 2;
 const METER_TOP = -METER_H / 2;
 const PORT_TIP = METER_TOP - PORT_H;
 
@@ -383,6 +390,21 @@ function itemSymbolMarkup(
       )}"/>`,
     );
     parts.push(text(x, y + f * 0.3, "R", f * 0.78, colour, `text-anchor="middle" font-weight="700"`));
+  } else if (type === "service_regulator") {
+    const w = f * 0.56;
+    const h = f * 0.52;
+    const topW = w * 0.58;
+    const body = `<path d="M${(x - w).toFixed(1)} ${(y + h / 2).toFixed(1)} L${(x + w).toFixed(
+      1,
+    )} ${(y + h / 2).toFixed(1)} L${(x + topW).toFixed(1)} ${(y - h / 2).toFixed(
+      1,
+    )} L${(x - topW).toFixed(1)} ${(y - h / 2).toFixed(
+      1,
+    )} Z" fill="#ffffff" stroke="${colour}" stroke-width="${sw.toFixed(1)}"/>`;
+    parts.push(rotate(body));
+    parts.push(
+      text(x, y + f * 0.19, "SR", f * 0.55, colour, `text-anchor="middle" font-weight="700"`),
+    );
   } else if (type === "isolation") {
     const w = f * 0.48;
     const h = f * 0.38;
@@ -536,10 +558,24 @@ function meterMarkup(x: number, y: number, scale: number, f: number): string {
   );
   if (w > f * 2.4) {
     parts.push(
-      text(leftX, top + portSize * 1.4, "GI", portSize, INK, `text-anchor="middle" font-weight="700"`),
+      text(
+        x - METER_W * 0.18 * scale,
+        top + portSize * 1.4,
+        "GI",
+        portSize,
+        INK,
+        `text-anchor="middle" font-weight="700"`,
+      ),
     );
     parts.push(
-      text(rightX, top + portSize * 1.4, "MLC", portSize, RED, `text-anchor="middle" font-weight="700"`),
+      text(
+        x + METER_W * 0.18 * scale,
+        top + portSize * 1.4,
+        "MLC",
+        portSize,
+        RED,
+        `text-anchor="middle" font-weight="700"`,
+      ),
     );
   }
   return parts.join("");
@@ -652,9 +688,7 @@ export function isometricSvg(drawing: IsometricDrawing, opts: IsoSvgOptions): st
   // End arrows unless a wall or appliance closes the run.
   const drawEnd = (points: Pt[], run: IsoRun, colour: string) => {
     if (points.length < 2) return;
-    const closing = run.items.some(
-      (i) => i.after === run.segments.length && (i.type === "wall" || i.type === "appliance"),
-    );
+    const closing = run.items.some((i) => i.after === run.segments.length);
     if (closing) return;
     parts.push(arrowHead(points[points.length - 1], points[points.length - 2], colour, f * 0.95));
   };
@@ -706,7 +740,10 @@ export function isometricSvg(drawing: IsometricDrawing, opts: IsoSvgOptions): st
         x2: px + labelHalfW,
         y2: labelCentreY + labelSize * 0.7,
       };
-      const showLabel = item.type !== "regulator" && !overlaps(labelBox);
+      const showLabel =
+        item.type !== "regulator" &&
+        item.type !== "service_regulator" &&
+        !overlaps(labelBox);
       parts.push(
         itemSymbolMarkup(item.type, px, py, itemF, angle, colour, showLabel, labelSize),
       );

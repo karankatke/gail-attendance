@@ -75,6 +75,7 @@ export function IsometricEditor({
   const [unit, setUnit] = useState<"m" | "ft">("m");
   const [keypadError, setKeypadError] = useState<string | null>(null);
   const [itemFlash, setItemFlash] = useState<string | null>(null);
+  const [fittingAt, setFittingAt] = useState<number | null>(null);
   const [savedRow, setSavedRow] = useState<MeterRecord | null>(record);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -152,17 +153,23 @@ export function IsometricEditor({
     setError(null);
   };
 
-  const addItem = (type: IsoItemType) => {
+  const addItem = (type: IsoItemType, after = drawing[tab].segments.length) => {
     const current = drawing[tab];
+    const at = Math.max(0, Math.min(current.segments.length, Math.round(after)));
     commit(
       withRun(tab, {
         ...current,
-        items: [...current.items, newItem(type, current.segments.length)],
+        items: [...current.items, newItem(type, at)],
       }),
     );
-    setItemFlash(`${ISO_ITEMS[type].label} added to ${tab.toUpperCase()}`);
+    setItemFlash(
+      `${ISO_ITEMS[type].label} added ${
+        at === 0 ? "at the meter port" : `after turn ${at}`
+      } on ${tab.toUpperCase()}`,
+    );
     if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate?.(8);
     window.setTimeout(() => setItemFlash(null), 2500);
+    setFittingAt(null);
   };
 
   const removeItem = (runKey: RunKey, id: string) => {
@@ -311,9 +318,46 @@ export function IsometricEditor({
 
   useBackLayer(true, tryClose);
   useBackLayer(!!keypad, () => setKeypad(null));
+  useBackLayer(fittingAt !== null, () => setFittingAt(null));
   useBackLayer(confirmClose, () => setConfirmClose(false));
 
   const pad: (IsoDir | null)[] = ["left", "up", "in", null, null, null, "out", "down", "right"];
+
+  const renderFittings = (after: number) =>
+    run.items
+      .filter((item) => item.after === after)
+      .map((item) => (
+        <div
+          key={item.id}
+          className="ml-4 flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/80 px-2 py-1.5"
+        >
+          <span
+            className="flex h-5 w-5 shrink-0 items-center justify-center"
+            dangerouslySetInnerHTML={{ __html: isoItemIcon(item.type, 20) }}
+          />
+          <p className="min-w-0 flex-1 text-xs font-semibold text-slate-700">
+            {ISO_ITEMS[item.type].label}
+          </p>
+          <button
+            onClick={() => removeItem(tab, item.id)}
+            className="rounded-lg px-2 py-1 text-sm font-semibold text-slate-400 active:bg-slate-100"
+            aria-label="Remove fitting"
+          >
+            ×
+          </button>
+        </div>
+      ));
+
+  const renderAddFitting = (after: number) => (
+    <div className="ml-4">
+      <button
+        onClick={() => setFittingAt(after)}
+        className="flex w-full items-center justify-center rounded-lg border border-dashed border-slate-300 py-1.5 text-[11px] font-semibold text-slate-500 active:bg-slate-50"
+      >
+        + Add fitting {after === 0 ? "at the meter port" : `after turn ${after}`}
+      </button>
+    </div>
+  );
 
   return (
     <div className="fixed inset-0 z-[75] flex flex-col bg-slate-100">
@@ -396,9 +440,10 @@ export function IsometricEditor({
           <div className="rounded-2xl bg-white p-3 shadow-sm ring-1 ring-slate-200">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <p className="text-sm font-bold text-slate-900">Add a fitting</p>
+                <p className="text-sm font-bold text-slate-900">Fittings</p>
                 <p className="text-[11px] text-slate-400">
-                  Tap to place it at the end of the {tab.toUpperCase()} run, then continue.
+                  Tap to add at the end of the {tab.toUpperCase()} run, or use + between turns
+                  below.
                 </p>
               </div>
               <span
@@ -496,9 +541,7 @@ export function IsometricEditor({
 
           <div className="rounded-2xl bg-white p-3 shadow-sm ring-1 ring-slate-200">
             <div className="mb-2 flex items-center justify-between">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                {tab === "gi" ? "GI turns" : "MLC turns"}
-              </p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Flow</p>
               <button
                 onClick={undoLast}
                 disabled={history.length === 0}
@@ -508,103 +551,76 @@ export function IsometricEditor({
               </button>
             </div>
 
-            {run.segments.length === 0 ? (
-              <p className="rounded-xl bg-slate-50 p-3 text-center text-xs text-slate-400">
-                No {tab === "gi" ? "GI" : "MLC"} turns yet.
-              </p>
-            ) : (
-              <div className="space-y-1.5">
-                {run.segments.map((seg, index) => (
-                  <div
-                    key={seg.id}
-                    className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 ${
-                      tab === "gi"
-                        ? "border-slate-100 bg-slate-50/60"
-                        : "border-red-100 bg-red-50/40"
-                    }`}
-                  >
-                    <span
-                      className={`w-5 text-center text-base ${
-                        tab === "gi" ? "text-slate-700" : "text-red-600"
-                      }`}
-                    >
-                      {ISO_DIRS[seg.dir].arrow}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p
-                        className={`text-[11px] ${
-                          tab === "gi" ? "text-slate-400" : "text-red-400"
-                        }`}
-                      >
-                        Turn {index + 1}
-                      </p>
-                      <p
-                        className={`text-sm font-semibold ${
-                          tab === "gi" ? "text-slate-800" : "text-red-800"
-                        }`}
-                      >
-                        {ISO_DIRS[seg.dir].label} · {seg.length_m.toFixed(2)} m
-                      </p>
-                    </div>
-                    <button
-                      onClick={() => openSegmentKeypad(tab, seg.dir, seg.id)}
-                      className={`rounded-lg px-2 py-1 text-[11px] font-semibold active:bg-slate-100 ${
-                        tab === "gi" ? "text-brand-700" : "text-red-600"
-                      }`}
-                    >
-                      Edit
-                    </button>
-                    <button
-                      onClick={() => removeSegment(tab, seg.id)}
-                      className="rounded-lg px-2 py-1 text-sm font-semibold text-slate-400 active:bg-slate-100"
-                      aria-label="Remove turn"
-                    >
-                      ×
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {run.items.length > 0 ? (
-              <div className="mt-3 border-t border-slate-100 pt-2">
-                <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                  Fittings
+            <div className="space-y-2">
+              <div className="flex items-center justify-between rounded-lg bg-slate-50 px-2 py-1.5">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                  Meter port
                 </p>
-                <div className="space-y-1.5">
-                  {run.items.map((item) => (
+                <p className="text-[10px] text-slate-400">
+                  {tab === "gi" ? "GI starts here" : "MLC starts here"}
+                </p>
+              </div>
+
+              {renderFittings(0)}
+              {renderAddFitting(0)}
+
+              {run.segments.map((seg, index) => {
+                const after = index + 1;
+                return (
+                  <div key={seg.id} className="space-y-2">
                     <div
-                      key={item.id}
-                      className="flex items-center gap-2 rounded-lg bg-slate-50 px-2 py-1.5"
+                      className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 ${
+                        tab === "gi"
+                          ? "border-slate-100 bg-slate-50/60"
+                          : "border-red-100 bg-red-50/40"
+                      }`}
                     >
                       <span
-                        className="flex h-5 w-5 shrink-0 items-center justify-center"
-                        dangerouslySetInnerHTML={{ __html: isoItemIcon(item.type, 20) }}
-                      />
+                        className={`w-5 text-center text-base ${
+                          tab === "gi" ? "text-slate-700" : "text-red-600"
+                        }`}
+                      >
+                        {ISO_DIRS[seg.dir].arrow}
+                      </span>
                       <div className="min-w-0 flex-1">
-                        <p className="text-xs font-semibold text-slate-700">
-                          {ISO_ITEMS[item.type].label}
+                        <p
+                          className={`text-[11px] ${
+                            tab === "gi" ? "text-slate-400" : "text-red-400"
+                          }`}
+                        >
+                          Turn {index + 1}
                         </p>
-                        <p className="text-[10px] text-slate-400">
-                          {item.after === 0
-                            ? "At the meter port"
-                            : item.after === run.segments.length
-                              ? "At the end"
-                              : `After turn ${item.after}`}
+                        <p
+                          className={`text-sm font-semibold ${
+                            tab === "gi" ? "text-slate-800" : "text-red-800"
+                          }`}
+                        >
+                          {ISO_DIRS[seg.dir].label} · {seg.length_m.toFixed(2)} m
                         </p>
                       </div>
                       <button
-                        onClick={() => removeItem(tab, item.id)}
+                        onClick={() => openSegmentKeypad(tab, seg.dir, seg.id)}
+                        className={`rounded-lg px-2 py-1 text-[11px] font-semibold active:bg-slate-100 ${
+                          tab === "gi" ? "text-brand-700" : "text-red-600"
+                        }`}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        onClick={() => removeSegment(tab, seg.id)}
                         className="rounded-lg px-2 py-1 text-sm font-semibold text-slate-400 active:bg-slate-100"
-                        aria-label="Remove fitting"
+                        aria-label="Remove turn"
                       >
                         ×
                       </button>
                     </div>
-                  ))}
-                </div>
-              </div>
-            ) : null}
+
+                    {renderFittings(after)}
+                    {renderAddFitting(after)}
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
           {savedRow?.isometric ? (
@@ -682,6 +698,51 @@ export function IsometricEditor({
           </Button>
         </div>
       </footer>
+
+      {fittingAt !== null ? (
+        <div
+          className="fixed inset-0 z-[80] flex items-end bg-black/40"
+          onClick={() => setFittingAt(null)}
+        >
+          <div
+            className="w-full rounded-t-3xl bg-white p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mx-auto max-w-md">
+              <p className="text-sm font-bold text-slate-900">Add a fitting</p>
+              <p className="text-[11px] text-slate-400">
+                {fittingAt === 0 ? "At the meter port" : `After turn ${fittingAt}`} ·{" "}
+                {tab.toUpperCase()}
+              </p>
+              <div className="mt-3 grid grid-cols-4 gap-1.5">
+                {ISO_ITEM_ORDER.map((type) => (
+                  <button
+                    key={type}
+                    type="button"
+                    onClick={() => addItem(type, fittingAt ?? 0)}
+                    className="flex flex-col items-center justify-center rounded-xl border border-slate-200 bg-slate-50 px-1 py-2 active:border-brand-400 active:bg-brand-50"
+                  >
+                    <span
+                      className="flex h-7 w-7 items-center justify-center"
+                      dangerouslySetInnerHTML={{ __html: isoItemIcon(type, 28) }}
+                    />
+                    <span className="mt-0.5 block text-center text-[9px] font-semibold leading-tight text-slate-600">
+                      {ISO_ITEMS[type].label}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <Button
+                variant="secondary"
+                onClick={() => setFittingAt(null)}
+                className="mt-3 w-full"
+              >
+                Cancel
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {keypad ? (
         <div className="fixed inset-0 z-[80] flex items-end bg-black/40" onClick={() => setKeypad(null)}>
