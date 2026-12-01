@@ -51,12 +51,16 @@ No app to install — it's just a website; add it to the home screen if you like
   **document scanner** that always shows a **four-corner check** with full-page guidance, large
   adjustable corners, magnifier and nudge controls before straightening; detection pre-fills the
   corners, and the page can be adjusted or retaken.
-  - **Pipe drawing &amp; job card** — in the Piping step, tap the six isometric directions
-    (**UP/DH**, **LEFT/R**, **IN/OUT**) for every GI turn and enter that turn's length. MLC uses
-    the bend route plus **one end-to-end length**. The drawing is saved as structured data, so it
-    reopens for edits, and its GI/MLC totals sync into the meter record. Each flat can then produce
-    a printable **job card PDF** (the GAIL form background with the drawing, totals and bill of
-    material filled) and the original **Excel job card** with its grid, logos and layout preserved.
+  - **Pipe drawing &amp; job card** — the meter is drawn with two top ports (**GI** on the left,
+    **MLC** on the right), and measurement starts at the port edges. Tap the six isometric
+    directions (**UP/DH**, **LEFT/R**, **IN/OUT**) for every turn and enter that turn's length.
+    **GI and MLC use the same process** — every MLC bend is measured too. A tappable fittings row
+    places a **regulator, isolation valve, appliance valve, union, wall or appliance** at the
+    current end of the active run, then drawing continues from there. The drawing is stored as
+    structured data, reopens for edits, auto-scales to fit the job card, and its GI/MLC totals sync
+    into the meter record. Each flat can then produce a printable **job card PDF** (the GAIL form
+    background with the drawing, totals and bill of material filled) and the original **Excel job
+    card** with its grid, logos and layout preserved.
   - **For GAIL upload** — two separate per-flat PDFs, available as soon as the photo exists. The
     **meter photo PDF** is the **photo alone, full page, under 1 MB** (no headings or details). The
     **GAIL form PDF** is the scanned form. GI, MLC and **total piping = GI + MLC** stay visible in the

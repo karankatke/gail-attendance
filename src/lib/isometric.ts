@@ -1,10 +1,11 @@
 /**
  * Isometric pipe drawing for the GAIL job card.
  *
- * The supervisor taps a direction for every GI turn and enters that
- * segment's length. MLC is drawn as a route of bends with the length
- * entered once, end to end. Everything is stored as plain JSON so the
- * drawing can be reopened and edited.
+ * Both GI and MLC are drawn the same way: the supervisor taps a direction
+ * for every turn and enters that segment's length. Fittings (regulator,
+ * isolation valve, appliance valve, union, wall, appliance) are added at the
+ * current end of the active run. The meter is fixed at the origin and has two
+ * ports on top: GI on the left and MLC on the right.
  */
 
 export type IsoDir = "up" | "down" | "left" | "right" | "in" | "out";
@@ -12,14 +13,34 @@ export type IsoDir = "up" | "down" | "left" | "right" | "in" | "out";
 export interface IsoSegment {
   id: string;
   dir: IsoDir;
-  /** Length in metres. MLC bends keep 0 here; the run has one total. */
+  /** Length in metres. */
   length_m: number;
 }
 
+export type IsoItemType =
+  | "regulator"
+  | "isolation"
+  | "av"
+  | "union"
+  | "wall"
+  | "appliance";
+
+export interface IsoItem {
+  id: string;
+  type: IsoItemType;
+  /** Inserted after this many segments (0 = at the meter port). */
+  after: number;
+}
+
+export interface IsoRun {
+  segments: IsoSegment[];
+  items: IsoItem[];
+}
+
 export interface IsometricDrawing {
-  version: 1;
-  gi: { segments: IsoSegment[] };
-  mlc: { segments: IsoSegment[]; total_m: number | null };
+  version: 2;
+  gi: IsoRun;
+  mlc: IsoRun;
 }
 
 const COS30 = Math.cos(Math.PI / 6);
@@ -39,8 +60,33 @@ export const ISO_DIRS: Record<
   right: { label: "Right", arrow: "↘", dx: COS30, dy: SIN30, hint: "right / down-right" },
 };
 
+export const ISO_ITEMS: Record<
+  IsoItemType,
+  { label: string; short: string; hint: string }
+> = {
+  regulator: { label: "Regulator", short: "R", hint: "Pressure regulator" },
+  isolation: { label: "Isolation valve", short: "IV", hint: "Isolation valve" },
+  av: { label: "App. valve", short: "AV", hint: "Appliance valve" },
+  union: { label: "Union", short: "U", hint: "Pipe union" },
+  wall: { label: "Wall", short: "WALL", hint: "Wall crossing" },
+  appliance: { label: "Appliance", short: "APP", hint: "Stove / appliance" },
+};
+
+export const ISO_ITEM_ORDER: IsoItemType[] = [
+  "regulator",
+  "isolation",
+  "av",
+  "union",
+  "wall",
+  "appliance",
+];
+
 export function isIsoDir(value: unknown): value is IsoDir {
   return typeof value === "string" && value in ISO_DIRS;
+}
+
+export function isIsoItemType(value: unknown): value is IsoItemType {
+  return typeof value === "string" && value in ISO_ITEMS;
 }
 
 export function round2(n: number): number {
@@ -59,69 +105,124 @@ export function newSegment(dir: IsoDir, length_m = 0): IsoSegment {
   return { id: uid("seg"), dir, length_m: round2(length_m) };
 }
 
-export function emptyDrawing(): IsometricDrawing {
-  return { version: 1, gi: { segments: [] }, mlc: { segments: [], total_m: null } };
+export function newItem(type: IsoItemType, after: number): IsoItem {
+  return { id: uid("fit"), type, after: Math.max(0, Math.round(after)) };
 }
 
-/** Accepts anything that came back from the database and returns a safe drawing. */
-export function normaliseDrawing(raw: unknown): IsometricDrawing {
-  const out = emptyDrawing();
-  if (!raw || typeof raw !== "object") return out;
-  const value = raw as {
-    gi?: { segments?: unknown };
-    mlc?: { segments?: unknown; total_m?: unknown };
+export function emptyDrawing(): IsometricDrawing {
+  return {
+    version: 2,
+    gi: { segments: [], items: [] },
+    mlc: { segments: [], items: [] },
   };
+}
 
-  const gi = Array.isArray(value.gi?.segments) ? value.gi.segments : [];
-  out.gi.segments = gi.flatMap((item, index) => {
+function parseSegments(raw: unknown): IsoSegment[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item, index) => {
     if (!item || typeof item !== "object") return [];
     const seg = item as { id?: unknown; dir?: unknown; length_m?: unknown };
     if (!isIsoDir(seg.dir)) return [];
     const length = round2(Number(seg.length_m));
-    if (!Number.isFinite(length) || length <= 0) return [];
+    if (!Number.isFinite(length) || length < 0) return [];
     return [
       {
-        id: typeof seg.id === "string" && seg.id ? seg.id : `gi-${index}`,
+        id: typeof seg.id === "string" && seg.id ? seg.id : `seg-${index}`,
         dir: seg.dir,
         length_m: length,
       },
     ];
   });
+}
 
-  const mlc = Array.isArray(value.mlc?.segments) ? value.mlc.segments : [];
-  out.mlc.segments = mlc.flatMap((item, index) => {
+function parseItems(raw: unknown, segmentCount: number): IsoItem[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item, index) => {
     if (!item || typeof item !== "object") return [];
-    const seg = item as { id?: unknown; dir?: unknown };
-    if (!isIsoDir(seg.dir)) return [];
+    const fit = item as { id?: unknown; type?: unknown; after?: unknown };
+    if (!isIsoItemType(fit.type)) return [];
+    const after = Math.max(0, Math.min(segmentCount, Math.round(Number(fit.after) || 0)));
     return [
       {
-        id: typeof seg.id === "string" && seg.id ? seg.id : `mlc-${index}`,
-        dir: seg.dir,
-        length_m: 0,
+        id: typeof fit.id === "string" && fit.id ? fit.id : `fit-${index}`,
+        type: fit.type,
+        after,
       },
     ];
   });
+}
 
-  const total = Number(value.mlc?.total_m);
-  out.mlc.total_m = Number.isFinite(total) && total > 0 ? round2(total) : null;
-  return out;
+/** Convert an older one-total MLC run into measured turns. */
+function spreadLegacyMlc(segments: IsoSegment[], total: number): IsoSegment[] {
+  if (segments.length === 0) {
+    return total > 0 ? [{ id: uid("seg"), dir: "up", length_m: round2(total) }] : [];
+  }
+  if (total <= 0) return segments;
+  const n = segments.length;
+  const per = Math.floor((total / n) * 100) / 100;
+  let remaining = round2(total);
+  return segments.map((seg, index) => {
+    const length = index === n - 1 ? remaining : per;
+    remaining = round2(remaining - length);
+    return { ...seg, length_m: round2(length) };
+  });
+}
+
+function normaliseRun(raw: unknown, legacyTotal?: number): IsoRun {
+  const value = (raw ?? {}) as { segments?: unknown; items?: unknown; total_m?: unknown };
+  let segments = parseSegments(value.segments);
+  const total =
+    legacyTotal != null
+      ? Number(legacyTotal)
+      : Number.isFinite(Number(value.total_m))
+        ? Number(value.total_m)
+        : 0;
+  const needsLengths = segments.length > 0 && segments.every((s) => s.length_m <= 0);
+  const hasLegacyTotal = Number.isFinite(total) && total > 0;
+  if (hasLegacyTotal && (needsLengths || segments.length === 0)) {
+    segments = spreadLegacyMlc(segments, total);
+  }
+  return {
+    segments,
+    items: parseItems(value.items, segments.length),
+  };
+}
+
+/** Accepts anything that came back from the database and returns a safe drawing. */
+export function normaliseDrawing(raw: unknown): IsometricDrawing {
+  if (!raw || typeof raw !== "object") return emptyDrawing();
+  const value = raw as {
+    gi?: unknown;
+    mlc?: { total_m?: unknown; segments?: unknown; items?: unknown };
+  };
+  const legacyMlcTotal = Number(value.mlc?.total_m);
+  return {
+    version: 2,
+    gi: normaliseRun(value.gi),
+    mlc: normaliseRun(value.mlc, Number.isFinite(legacyMlcTotal) ? legacyMlcTotal : undefined),
+  };
+}
+
+export function runTotal(run: IsoRun): number {
+  return round2(run.segments.reduce((sum, s) => sum + s.length_m, 0));
 }
 
 export function giTotal(drawing: IsometricDrawing): number {
-  return round2(drawing.gi.segments.reduce((sum, s) => sum + s.length_m, 0));
+  return runTotal(drawing.gi);
 }
 
 export function mlcTotal(drawing: IsometricDrawing): number {
-  return drawing.mlc.total_m ?? 0;
+  return runTotal(drawing.mlc);
 }
 
 export function hasDrawing(drawing: IsometricDrawing | null | undefined): boolean {
   if (!drawing) return false;
-  return drawing.gi.segments.length > 0 || drawing.mlc.segments.length > 0 || drawing.mlc.total_m != null;
-}
-
-export function segmentCount(drawing: IsometricDrawing): number {
-  return drawing.gi.segments.length + drawing.mlc.segments.length;
+  return (
+    drawing.gi.segments.length > 0 ||
+    drawing.gi.items.length > 0 ||
+    drawing.mlc.segments.length > 0 ||
+    drawing.mlc.items.length > 0
+  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -133,18 +234,20 @@ interface Pt {
   y: number;
 }
 
-const METER_W = 0.72;
-const METER_H = 0.46;
-const REG_OFFSET = 0.62;
-const REG_R = 0.115;
-const STOVE_R = 0.17;
-const MLC_START: Pt = { x: -0.36, y: 0.24 };
+// Meter dimensions in metres. The two ports sit on the top edge.
+const METER_W = 1.0;
+const METER_H = 0.62;
+const PORT_W = 0.14;
+const PORT_H = 0.18;
+const PORT_X = 0.26;
+const METER_TOP = -METER_H / 2;
+const PORT_TIP = METER_TOP - PORT_H;
 
 const INK = "#0f172a";
 const RED = "#dc2626";
 const GRID = "#94a3b8";
 
-export type TotalsMode = "none" | "excel" | "full";
+export type TotalsMode = "none" | "full";
 
 export interface IsoSvgOptions {
   width: number;
@@ -230,6 +333,201 @@ function gridMarkup(width: number, height: number, spacing: number, clipId: stri
   ).toFixed(2)}" opacity="0.25"><path d="${paths.join(" ")}"/></g>`;
 }
 
+function pipeAngle(segments: IsoSegment[], after: number): number {
+  let dir: IsoDir | null = null;
+  if (after > 0 && segments[after - 1]) dir = segments[after - 1].dir;
+  else if (segments[after]) dir = segments[after].dir;
+  else if (segments[0]) dir = segments[0].dir;
+  if (!dir) return -90;
+  const d = ISO_DIRS[dir];
+  return (Math.atan2(d.dy, d.dx) * 180) / Math.PI;
+}
+
+function itemSymbolMarkup(
+  type: IsoItemType,
+  x: number,
+  y: number,
+  f: number,
+  angleDeg: number,
+  colour: string,
+  showLabel: boolean,
+  labelSize = f * 0.62,
+): string {
+  const sw = Math.max(1.1, f * 0.11);
+  const parts: string[] = [];
+  const rotate = (inner: string) =>
+    `<g transform="rotate(${angleDeg.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)})">${inner}</g>`;
+
+  if (type === "regulator") {
+    const r = f * 0.55;
+    parts.push(
+      `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="#ffffff" stroke="${colour}" stroke-width="${sw.toFixed(
+        1,
+      )}"/>`,
+    );
+    parts.push(text(x, y + f * 0.3, "R", f * 0.78, colour, `text-anchor="middle" font-weight="700"`));
+  } else if (type === "isolation") {
+    const w = f * 0.48;
+    const h = f * 0.38;
+    const backing = `<rect x="${(x - w * 1.4).toFixed(1)}" y="${(y - h * 1.4).toFixed(
+      1,
+    )}" width="${(w * 2.8).toFixed(1)}" height="${(h * 2.8).toFixed(1)}" fill="#ffffff"/>`;
+    const body = `<path d="M${(x - w).toFixed(1)} ${(y - h).toFixed(1)} L${(x - w).toFixed(
+      1,
+    )} ${(y + h).toFixed(1)} L${x.toFixed(1)} ${y.toFixed(1)} L${(x + w).toFixed(1)} ${(
+      y + h
+    ).toFixed(1)} L${(x + w).toFixed(1)} ${(y - h).toFixed(1)} Z" fill="${colour}"/>`;
+    parts.push(rotate(backing + body));
+  } else if (type === "av") {
+    const w = f * 0.42;
+    const h = f * 0.32;
+    const backing = `<rect x="${(x - w * 1.4).toFixed(1)}" y="${(y - h * 1.4).toFixed(
+      1,
+    )}" width="${(w * 2.8).toFixed(1)}" height="${(h * 2.8).toFixed(1)}" fill="#ffffff"/>`;
+    const body = `<path d="M${(x - w).toFixed(1)} ${(y - h).toFixed(1)} L${(x - w).toFixed(
+      1,
+    )} ${(y + h).toFixed(1)} L${x.toFixed(1)} ${y.toFixed(1)} L${(x + w).toFixed(1)} ${(
+      y + h
+    ).toFixed(1)} L${(x + w).toFixed(1)} ${(y - h).toFixed(1)} Z" fill="#ffffff" stroke="${colour}" stroke-width="${sw.toFixed(
+      1,
+    )}"/>`;
+    const stem = `<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${x.toFixed(
+      1,
+    )}" y2="${(y - f * 0.9).toFixed(1)}" stroke="${colour}" stroke-width="${sw.toFixed(1)}"/>`;
+    const handle = `<line x1="${(x - f * 0.26).toFixed(1)}" y1="${(y - f * 0.9).toFixed(
+      1,
+    )}" x2="${(x + f * 0.26).toFixed(1)}" y2="${(y - f * 0.9).toFixed(1)}" stroke="${colour}" stroke-width="${sw.toFixed(
+      1,
+    )}"/>`;
+    parts.push(rotate(backing + body + stem + handle));
+  } else if (type === "union") {
+    const w = f * 0.36;
+    const h = f * 0.22;
+    const backing = `<rect x="${(x - w * 1.3).toFixed(1)}" y="${(y - h * 1.5).toFixed(
+      1,
+    )}" width="${(w * 2.6).toFixed(1)}" height="${(h * 3).toFixed(1)}" fill="#ffffff"/>`;
+    const body = `<rect x="${(x - w).toFixed(1)}" y="${(y - h).toFixed(1)}" width="${(
+      w * 2
+    ).toFixed(1)}" height="${(h * 2).toFixed(1)}" fill="#ffffff" stroke="${colour}" stroke-width="${sw.toFixed(
+      1,
+    )}"/>`;
+    const ridges = `<line x1="${(x - w * 0.42).toFixed(1)}" y1="${(y - h).toFixed(
+      1,
+    )}" x2="${(x - w * 0.42).toFixed(1)}" y2="${(y + h).toFixed(1)}" stroke="${colour}" stroke-width="${sw.toFixed(
+      1,
+    )}"/><line x1="${(x + w * 0.42).toFixed(1)}" y1="${(y - h).toFixed(1)}" x2="${(
+      x +
+      w * 0.42
+    ).toFixed(1)}" y2="${(y + h).toFixed(1)}" stroke="${colour}" stroke-width="${sw.toFixed(1)}"/>`;
+    parts.push(rotate(backing + body + ridges));
+  } else if (type === "wall") {
+    const w = f * 0.85;
+    const t = f * 0.26;
+    const backing = `<rect x="${(x - t * 1.6).toFixed(1)}" y="${(y - w * 1.12).toFixed(
+      1,
+    )}" width="${(t * 3.2).toFixed(1)}" height="${(w * 2.24).toFixed(1)}" fill="#ffffff"/>`;
+    const bar = `<rect x="${(x - t / 2).toFixed(1)}" y="${(y - w).toFixed(1)}" width="${t.toFixed(
+      1,
+    )}" height="${(w * 2).toFixed(1)}" fill="${colour}"/>`;
+    const hatches = [-0.62, -0.21, 0.21, 0.62]
+      .map(
+        (k) =>
+          `<line x1="${(x - t).toFixed(1)}" y1="${(y + w * k).toFixed(1)}" x2="${(
+            x + t
+          ).toFixed(1)}" y2="${(y + w * (k - 0.22)).toFixed(1)}" stroke="#ffffff" stroke-width="${(
+            t * 0.3
+          ).toFixed(1)}"/>`,
+      )
+      .join("");
+    parts.push(rotate(backing + bar + hatches));
+  } else if (type === "appliance") {
+    const r = f * 0.62;
+    parts.push(
+      `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="#ffffff" stroke="${colour}" stroke-width="${sw.toFixed(
+        1,
+      )}"/>`,
+    );
+    parts.push(
+      `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(r * 0.45).toFixed(
+        1,
+      )}" fill="none" stroke="${colour}" stroke-width="${Math.max(1, sw * 0.8).toFixed(1)}"/>`,
+    );
+    parts.push(
+      `<path d="M${(x - r * 0.8).toFixed(1)} ${(y - r * 0.8).toFixed(1)}l${(r * 1.6).toFixed(
+        1,
+      )} ${(r * 1.6).toFixed(1)}M${(x + r * 0.8).toFixed(1)} ${(y - r * 0.8).toFixed(1)}l${(
+        -r * 1.6
+      ).toFixed(1)} ${(r * 1.6).toFixed(1)}" stroke="${colour}" stroke-width="${Math.max(
+        1,
+        sw * 0.7,
+      ).toFixed(1)}"/>`,
+    );
+  }
+
+  if (showLabel) {
+    const label = ISO_ITEMS[type].short;
+    parts.push(
+      text(
+        x,
+        y + Math.max(f * 1.28, labelSize * 1.15),
+        label,
+        labelSize,
+        colour,
+        `text-anchor="middle" font-weight="700" ${halo(labelSize)}`,
+      ),
+    );
+  }
+  return parts.join("");
+}
+
+function meterMarkup(x: number, y: number, scale: number, f: number): string {
+  const w = METER_W * scale;
+  const h = METER_H * scale;
+  const pw = Math.max(4, PORT_W * scale);
+  const leftX = x - PORT_X * scale;
+  const rightX = x + PORT_X * scale;
+  const top = y + METER_TOP * scale;
+  const tip = y + PORT_TIP * scale;
+  const sw = Math.max(1.4, f * 0.12);
+  const labelSize = Math.min(f * 0.7, w * 0.2);
+  const portSize = Math.min(f * 0.45, w * 0.13);
+
+  const parts: string[] = [];
+  parts.push(
+    `<rect x="${(x - w / 2).toFixed(1)}" y="${(y - h / 2).toFixed(1)}" width="${w.toFixed(
+      1,
+    )}" height="${h.toFixed(1)}" rx="${(f * 0.16).toFixed(1)}" fill="#ffffff" stroke="${INK}" stroke-width="${(
+      sw * 1.25
+    ).toFixed(1)}"/>`,
+  );
+  parts.push(
+    `<rect x="${(leftX - pw / 2).toFixed(1)}" y="${tip.toFixed(1)}" width="${pw.toFixed(
+      1,
+    )}" height="${(top - tip).toFixed(1)}" fill="#ffffff" stroke="${INK}" stroke-width="${sw.toFixed(
+      1,
+    )}"/>`,
+  );
+  parts.push(
+    `<rect x="${(rightX - pw / 2).toFixed(1)}" y="${tip.toFixed(1)}" width="${pw.toFixed(
+      1,
+    )}" height="${(top - tip).toFixed(1)}" fill="#ffffff" stroke="${INK}" stroke-width="${sw.toFixed(
+      1,
+    )}"/>`,
+  );
+  parts.push(
+    text(x, y + labelSize * 0.36, "MTR", labelSize, INK, `text-anchor="middle" font-weight="700"`),
+  );
+  if (w > f * 2.4) {
+    parts.push(
+      text(leftX, top + portSize * 1.4, "GI", portSize, INK, `text-anchor="middle" font-weight="700"`),
+    );
+    parts.push(
+      text(rightX, top + portSize * 1.4, "MLC", portSize, RED, `text-anchor="middle" font-weight="700"`),
+    );
+  }
+  return parts.join("");
+}
+
 export function isometricSvg(drawing: IsometricDrawing, opts: IsoSvgOptions): string {
   const W = Math.max(240, Math.round(opts.width));
   const H = Math.max(140, Math.round(opts.height));
@@ -237,37 +535,19 @@ export function isometricSvg(drawing: IsometricDrawing, opts: IsoSvgOptions): st
   const f = Math.max(8, Math.min(W, H) * 0.036 * (opts.fontScale ?? 1));
   const sw = Math.max(1.4, f * 0.15);
 
-  const reg = dirPt("left", REG_OFFSET);
+  const giStart: Pt = { x: -PORT_X, y: PORT_TIP };
+  const mlcStart: Pt = { x: PORT_X, y: PORT_TIP };
 
-  const giPoints: Pt[] = [reg];
+  const giPoints: Pt[] = [giStart];
   for (const seg of drawing.gi.segments) {
     giPoints.push(add(giPoints[giPoints.length - 1], dirPt(seg.dir, seg.length_m)));
   }
-
-  const hasMlc = drawing.mlc.total_m != null || drawing.mlc.segments.length > 0;
-  const mlcDirs: IsoDir[] =
-    drawing.mlc.segments.length > 0
-      ? drawing.mlc.segments.map((s) => s.dir)
-      : hasMlc
-        ? ["up"]
-        : [];
-  const giRun = drawing.gi.segments.reduce((sum, s) => sum + s.length_m, 0);
-  const mlcRawLength = drawing.mlc.total_m != null ? drawing.mlc.total_m : 0.6 * mlcDirs.length;
-  // MLC is a schematic run on the job card. Keep it from dwarfing the GI
-  // route, which is the part drawn to scale turn by turn.
-  const mlcVisualTotal =
-    drawing.gi.segments.length > 0 && mlcRawLength > 0
-      ? Math.min(mlcRawLength, Math.max(2.4, giRun * 1.7))
-      : mlcRawLength;
-  const mlcStep = mlcDirs.length > 0 ? Math.max(0.35, mlcVisualTotal / mlcDirs.length) : 0;
-
-  const mlcPoints: Pt[] = [MLC_START];
-  for (const dir of mlcDirs) {
-    mlcPoints.push(add(mlcPoints[mlcPoints.length - 1], dirPt(dir, mlcStep)));
+  const mlcPoints: Pt[] = [mlcStart];
+  for (const seg of drawing.mlc.segments) {
+    mlcPoints.push(add(mlcPoints[mlcPoints.length - 1], dirPt(seg.dir, seg.length_m)));
   }
-  const stove = mlcPoints[mlcPoints.length - 1];
 
-  // Bounds in metres.
+  // Bounds in metres, including the meter body and its two ports.
   let minX = -METER_W / 2;
   let maxX = METER_W / 2;
   let minY = -METER_H / 2;
@@ -278,23 +558,23 @@ export function isometricSvg(drawing: IsometricDrawing, opts: IsoSvgOptions): st
     minY = Math.min(minY, p.y - pad);
     maxY = Math.max(maxY, p.y + pad);
   };
-  include(reg, REG_R + 0.08);
-  include(MLC_START, 0.06);
-  for (const p of giPoints) include(p, 0.06);
-  for (const p of mlcPoints) include(p, 0.06);
-  if (hasMlc) include(stove, STOVE_R + 0.14);
+  include({ x: -PORT_X, y: PORT_TIP }, PORT_W / 2 + 0.05);
+  include({ x: PORT_X, y: PORT_TIP }, PORT_W / 2 + 0.05);
+  for (const p of giPoints) include(p, 0.07);
+  for (const p of mlcPoints) include(p, 0.07);
 
-  const rawSpanX = Math.max(0.6, maxX - minX);
-  const rawSpanY = Math.max(0.4, maxY - minY);
-  const spanX = Math.max(rawSpanX, 2.3);
-  const spanY = Math.max(rawSpanY, 1.35);
+  const rawSpanX = Math.max(0.8, maxX - minX);
+  const rawSpanY = Math.max(0.6, maxY - minY);
+  const spanX = Math.max(rawSpanX, 2.7);
+  const spanY = Math.max(rawSpanY, 1.7);
 
-  const padX = W * 0.055;
-  const padTop = H * 0.06;
+  const padX = W * 0.06;
+  const padTop = H * 0.07;
   const bottomBand = totals === "none" ? H * 0.05 : H * 0.17;
-  const availW = Math.max(40, W - padX * 2);
-  const availH = Math.max(40, H - padTop - bottomBand);
+  const availW = Math.max(50, W - padX * 2);
+  const availH = Math.max(50, H - padTop - bottomBand);
   const scale = Math.min(availW / spanX, availH / spanY);
+  const itemF = Math.min(f, Math.max(f * 0.4, scale * 0.22));
 
   const cx = (minX + maxX) / 2;
   const cy = (minY + maxY) / 2;
@@ -303,111 +583,62 @@ export function isometricSvg(drawing: IsometricDrawing, opts: IsoSvgOptions): st
   const map = (p: Pt): Pt => ({ x: ox + p.x * scale, y: oy + p.y * scale });
 
   const meter = map({ x: 0, y: 0 });
-  const regPx = map(reg);
   const giPx = giPoints.map(map);
   const mlcPx = mlcPoints.map(map);
-  const stovePx = map(stove);
-
-  const mw = METER_W * scale;
-  const mh = METER_H * scale;
-  const rr = Math.max(f * 0.5, REG_R * scale);
-  const sr = Math.max(f * 0.55, STOVE_R * scale);
 
   const parts: string[] = [];
   const clipId = `iso-${Math.random().toString(36).slice(2, 9)}`;
-  parts.push(`<defs><clipPath id="${clipId}"><rect x="0" y="0" width="${W}" height="${H}"/></clipPath></defs>`);
+  parts.push(
+    `<defs><clipPath id="${clipId}"><rect x="0" y="0" width="${W}" height="${H}"/></clipPath></defs>`,
+  );
   if (opts.background) {
     parts.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="${opts.background}"/>`);
   }
   if (opts.grid) parts.push(gridMarkup(W, H, Math.max(14, f * 1.25), clipId));
 
-  // Meter to regulator lead, then the two pipe runs.
-  parts.push(
-    `<line x1="${meter.x.toFixed(1)}" y1="${meter.y.toFixed(1)}" x2="${regPx.x.toFixed(
-      1,
-    )}" y2="${regPx.y.toFixed(1)}" stroke="${INK}" stroke-width="${sw.toFixed(
-      1,
-    )}" stroke-linecap="round"/>`,
-  );
-  if (giPx.length > 1) {
+  // Pipe runs.
+  const runMarkup = (points: Pt[], colour: string) => {
+    if (points.length < 2) return;
     parts.push(
-      `<polyline points="${giPx.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ")}" fill="none" stroke="${INK}" stroke-width="${sw.toFixed(
+      `<polyline points="${points
+        .map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`)
+        .join(" ")}" fill="none" stroke="${colour}" stroke-width="${sw.toFixed(
         1,
       )}" stroke-linejoin="round" stroke-linecap="round"/>`,
     );
-  }
-  if (mlcPx.length > 1) {
-    parts.push(
-      `<polyline points="${mlcPx.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ")}" fill="none" stroke="${RED}" stroke-width="${sw.toFixed(
-        1,
-      )}" stroke-linejoin="round" stroke-linecap="round"/>`,
-    );
-  }
+  };
+  runMarkup(giPx, INK);
+  runMarkup(mlcPx, RED);
 
   // Bend dots.
   for (const p of giPx.slice(1, -1)) {
-    parts.push(`<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${(sw * 1.05).toFixed(1)}" fill="${INK}"/>`);
+    parts.push(
+      `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${(sw * 1.05).toFixed(
+        1,
+      )}" fill="${INK}"/>`,
+    );
   }
   for (const p of mlcPx.slice(1, -1)) {
-    parts.push(`<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${(sw * 0.9).toFixed(1)}" fill="${RED}"/>`);
-  }
-
-  // GI end arrow (riser direction).
-  if (giPx.length > 1) {
-    parts.push(arrowHead(giPx[giPx.length - 1], giPx[giPx.length - 2], INK, f * 0.95));
-  }
-
-  // Meter and regulator symbols sit on top of the pipe ends.
-  parts.push(
-    `<rect x="${(meter.x - mw / 2).toFixed(1)}" y="${(meter.y - mh / 2).toFixed(1)}" width="${mw.toFixed(
-      1,
-    )}" height="${mh.toFixed(1)}" rx="${(f * 0.18).toFixed(1)}" fill="#ffffff" stroke="${INK}" stroke-width="${(
-      sw * 1.35
-    ).toFixed(1)}"/>`,
-  );
-  parts.push(
-    text(meter.x, meter.y + f * 0.38, "M", f * 1.15, INK, `text-anchor="middle" font-weight="700"`),
-  );
-
-  parts.push(
-    `<circle cx="${regPx.x.toFixed(1)}" cy="${regPx.y.toFixed(1)}" r="${rr.toFixed(1)}" fill="#ffffff" stroke="${INK}" stroke-width="${(
-      sw * 1.35
-    ).toFixed(1)}"/>`,
-  );
-  parts.push(
-    text(regPx.x, regPx.y + f * 0.3, "R", f * 0.92, INK, `text-anchor="middle" font-weight="700"`),
-  );
-
-  // Stove / burner at the MLC end.
-  if (hasMlc && mlcPx.length > 1) {
     parts.push(
-      `<circle cx="${stovePx.x.toFixed(1)}" cy="${stovePx.y.toFixed(1)}" r="${sr.toFixed(1)}" fill="#ffffff" stroke="${RED}" stroke-width="${(
-        sw * 1.2
-      ).toFixed(1)}"/>`,
-    );
-    parts.push(
-      `<circle cx="${stovePx.x.toFixed(1)}" cy="${stovePx.y.toFixed(1)}" r="${(sr * 0.45).toFixed(
+      `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${(sw * 1.05).toFixed(
         1,
-      )}" fill="none" stroke="${RED}" stroke-width="${Math.max(1, sw * 0.6).toFixed(1)}"/>`,
-    );
-    parts.push(
-      `<path d="M${(stovePx.x - sr * 0.75).toFixed(1)} ${(stovePx.y - sr * 0.75).toFixed(1)}l${(
-        sr * 1.5
-      ).toFixed(1)} ${(sr * 1.5).toFixed(1)}M${(stovePx.x + sr * 0.75).toFixed(1)} ${(
-        stovePx.y -
-        sr * 0.75
-      ).toFixed(1)}l${(-sr * 1.5).toFixed(1)} ${(sr * 1.5).toFixed(1)}" stroke="${RED}" stroke-width="${Math.max(
-        1,
-        sw * 0.45,
-      ).toFixed(1)}"/>`,
-    );
-    parts.push(
-      text(stovePx.x, stovePx.y + sr + f * 0.95, "STOVE", f * 0.78, RED, `text-anchor="middle" font-weight="600"`),
+      )}" fill="${RED}"/>`,
     );
   }
 
-  // GI length on every turn. Try both sides and a few offsets so the numbers
-  // stay clear of the symbols and of each other.
+  // End arrows unless a wall or appliance closes the run.
+  const drawEnd = (points: Pt[], run: IsoRun, colour: string) => {
+    if (points.length < 2) return;
+    const closing = run.items.some(
+      (i) => i.after === run.segments.length && (i.type === "wall" || i.type === "appliance"),
+    );
+    if (closing) return;
+    parts.push(arrowHead(points[points.length - 1], points[points.length - 2], colour, f * 0.95));
+  };
+  drawEnd(giPx, drawing.gi, INK);
+  drawEnd(mlcPx, drawing.mlc, RED);
+
+  // Fittings. Track their boxes so segment labels can avoid them.
   interface Box {
     x1: number;
     y1: number;
@@ -415,116 +646,160 @@ export function isometricSvg(drawing: IsometricDrawing, opts: IsoSvgOptions): st
     y2: number;
   }
   const occupied: Box[] = [
-    { x1: meter.x - mw / 2 - 4, y1: meter.y - mh / 2 - 4, x2: meter.x + mw / 2 + 4, y2: meter.y + mh / 2 + 4 },
-    { x1: regPx.x - rr - 4, y1: regPx.y - rr - 4, x2: regPx.x + rr + 4, y2: regPx.y + rr + 4 },
+    {
+      x1: meter.x - (METER_W * scale) / 2 - 5,
+      y1: meter.y - (METER_H * scale) / 2 - f * 1.2,
+      x2: meter.x + (METER_W * scale) / 2 + 5,
+      y2: meter.y + (METER_H * scale) / 2 + 5,
+    },
   ];
-  if (hasMlc && mlcPx.length > 1) {
-    occupied.push({
-      x1: stovePx.x - sr - 4,
-      y1: stovePx.y - sr - 4,
-      x2: stovePx.x + sr + 4,
-      y2: stovePx.y + sr + f * 1.4,
-    });
-  }
   const overlaps = (box: Box) =>
-    occupied.some(
-      (o) => box.x1 < o.x2 && box.x2 > o.x1 && box.y1 < o.y2 && box.y2 > o.y1,
-    );
+    occupied.some((o) => box.x1 < o.x2 && box.x2 > o.x1 && box.y1 < o.y2 && box.y2 > o.y1);
 
-  for (let i = 1; i < giPx.length; i += 1) {
-    const a = giPx[i - 1];
-    const b = giPx[i];
-    const seg = drawing.gi.segments[i - 1];
-    if (!seg) continue;
-    const vx = b.x - a.x;
-    const vy = b.y - a.y;
-    const len = Math.hypot(vx, vy) || 1;
-    const ux = vx / len;
-    const uy = vy / len;
-    let nx = -uy;
-    let ny = ux;
-    const mx = (a.x + b.x) / 2;
-    const my = (a.y + b.y) / 2;
-    if (nx * (mx - meter.x) + ny * (my - meter.y) < 0) {
-      nx = -nx;
-      ny = -ny;
+  const drawItems = (run: IsoRun, points: Pt[], colour: string) => {
+    for (const item of run.items) {
+      const index = Math.max(0, Math.min(points.length - 1, item.after));
+      const base = points[index];
+      let px = base.x;
+      let py = base.y;
+      // Nudge fittings at the very start along the first turn so they do not
+      // sit on top of the meter ports.
+      if (item.after === 0 && run.segments.length > 0 && points.length > 1) {
+        const first = run.segments[0];
+        const segLen = Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y);
+        const offset = Math.min(scale * 0.25, itemF * 0.9, segLen * 0.4);
+        const d = ISO_DIRS[first.dir];
+        px += d.dx * offset;
+        py += d.dy * offset;
+      }
+      const angle = pipeAngle(run.segments, item.after);
+      const labelSize = Math.max(f * 0.5, itemF * 0.62);
+      const label = ISO_ITEMS[item.type].short;
+      const labelHalfW = Math.max(itemF * 0.45, label.length * labelSize * 0.32);
+      const labelCentreY = py + Math.max(itemF * 1.28, labelSize * 1.15);
+      const labelBox: Box = {
+        x1: px - labelHalfW,
+        y1: labelCentreY - labelSize * 0.7,
+        x2: px + labelHalfW,
+        y2: labelCentreY + labelSize * 0.7,
+      };
+      const showLabel = item.type !== "regulator" && !overlaps(labelBox);
+      parts.push(
+        itemSymbolMarkup(item.type, px, py, itemF, angle, colour, showLabel, labelSize),
+      );
+      occupied.push({
+        x1: px - itemF * 0.9,
+        y1: py - itemF * 0.9,
+        x2: px + itemF * 0.9,
+        y2: py + itemF * 1.1,
+      });
+      if (showLabel) occupied.push(labelBox);
     }
+  };
+  drawItems(drawing.gi, giPx, INK);
+  drawItems(drawing.mlc, mlcPx, RED);
 
-    const value = formatLength(seg.length_m);
-    const size = f * 0.92;
-    const halfW = Math.max(f * 0.45, value.length * size * 0.31);
-    const halfH = size * 0.62;
-    const candidates: { x: number; y: number }[] = [];
-    for (const along of [0.5, 0.34, 0.66, 0.2, 0.8]) {
-      for (const side of [1, -1]) {
-        for (const gap of [0.95, 1.6, 2.4]) {
-          candidates.push({
-            x: a.x + vx * along + nx * side * f * gap,
-            y: a.y + vy * along + ny * side * f * gap,
-          });
+  // Meter and its two top ports sit above the pipe ends.
+  parts.push(meterMarkup(meter.x, meter.y, scale, f));
+
+  // Length on every turn, for both runs.
+
+  const drawLabels = (run: IsoRun, points: Pt[], colour: string) => {
+    for (let i = 1; i < points.length; i += 1) {
+      const a = points[i - 1];
+      const b = points[i];
+      const seg = run.segments[i - 1];
+      if (!seg) continue;
+      const vx = b.x - a.x;
+      const vy = b.y - a.y;
+      const len = Math.hypot(vx, vy) || 1;
+      const ux = vx / len;
+      const uy = vy / len;
+      let nx = -uy;
+      let ny = ux;
+      const midX = (a.x + b.x) / 2;
+      const midY = (a.y + b.y) / 2;
+      if (nx * (midX - meter.x) + ny * (midY - meter.y) < 0) {
+        nx = -nx;
+        ny = -ny;
+      }
+
+      const value = formatLength(seg.length_m);
+      const size = f * 0.92;
+      const halfW = Math.max(f * 0.45, value.length * size * 0.31);
+      const halfH = size * 0.62;
+      const candidates: { x: number; y: number }[] = [];
+      for (const along of [0.5, 0.34, 0.66, 0.2, 0.8]) {
+        for (const side of [1, -1]) {
+          for (const gap of [0.95, 1.6, 2.4]) {
+            candidates.push({
+              x: a.x + vx * along + nx * side * f * gap,
+              y: a.y + vy * along + ny * side * f * gap,
+            });
+          }
         }
       }
-    }
 
-    let chosen = candidates[0];
-    for (const c of candidates) {
-      const box: Box = { x1: c.x - halfW, y1: c.y - halfH, x2: c.x + halfW, y2: c.y + halfH };
-      const inside = box.x1 > 4 && box.x2 < W - 4 && box.y1 > 4 && box.y2 < H - 4;
-      if (inside && !overlaps(box)) {
-        chosen = c;
-        break;
+      let chosen = candidates[0];
+      for (const c of candidates) {
+        const box: Box = { x1: c.x - halfW, y1: c.y - halfH, x2: c.x + halfW, y2: c.y + halfH };
+        const inside = box.x1 > 4 && box.x2 < W - 4 && box.y1 > 4 && box.y2 < H - 4;
+        if (inside && !overlaps(box)) {
+          chosen = c;
+          break;
+        }
       }
-    }
 
-    const box: Box = {
-      x1: chosen.x - halfW,
-      y1: chosen.y - halfH,
-      x2: chosen.x + halfW,
-      y2: chosen.y + halfH,
-    };
-    occupied.push(box);
+      const box: Box = {
+        x1: chosen.x - halfW,
+        y1: chosen.y - halfH,
+        x2: chosen.x + halfW,
+        y2: chosen.y + halfH,
+      };
+      occupied.push(box);
 
-    const anchorT = Math.min(
-      1,
-      Math.max(
-        0,
-        ((chosen.x - a.x) * vx + (chosen.y - a.y) * vy) / (len * len),
-      ),
-    );
-    const anchorX = a.x + vx * anchorT;
-    const anchorY = a.y + vy * anchorT;
-    const edgeX = Math.min(Math.max(anchorX, box.x1), box.x2);
-    const edgeY = Math.min(Math.max(anchorY, box.y1), box.y2);
-    if (Math.hypot(anchorX - chosen.x, anchorY - chosen.y) > f * 1.3) {
+      const anchorT = Math.min(
+        1,
+        Math.max(0, ((chosen.x - a.x) * vx + (chosen.y - a.y) * vy) / (len * len)),
+      );
+      const anchorX = a.x + vx * anchorT;
+      const anchorY = a.y + vy * anchorT;
+      const edgeX = Math.min(Math.max(anchorX, box.x1), box.x2);
+      const edgeY = Math.min(Math.max(anchorY, box.y1), box.y2);
+      if (Math.hypot(anchorX - chosen.x, anchorY - chosen.y) > f * 1.3) {
+        parts.push(
+          `<line x1="${anchorX.toFixed(1)}" y1="${anchorY.toFixed(1)}" x2="${edgeX.toFixed(
+            1,
+          )}" y2="${edgeY.toFixed(1)}" stroke="${colour}" stroke-width="${Math.max(
+            0.6,
+            sw * 0.24,
+          ).toFixed(1)}" stroke-dasharray="${(f * 0.2).toFixed(1)} ${(f * 0.16).toFixed(
+            1,
+          )}" opacity="0.45"/>`,
+        );
+      }
+
       parts.push(
-        `<line x1="${anchorX.toFixed(1)}" y1="${anchorY.toFixed(1)}" x2="${edgeX.toFixed(
-          1,
-        )}" y2="${edgeY.toFixed(1)}" stroke="${INK}" stroke-width="${Math.max(
-          0.6,
-          sw * 0.24,
-        ).toFixed(1)}" stroke-dasharray="${(f * 0.2).toFixed(1)} ${(f * 0.16).toFixed(
-          1,
-        )}" opacity="0.45"/>`,
+        text(
+          chosen.x,
+          chosen.y + f * 0.3,
+          value,
+          size,
+          colour,
+          `text-anchor="middle" font-weight="600" ${halo(size)}`,
+        ),
       );
     }
+  };
 
-    parts.push(
-      text(
-        chosen.x,
-        chosen.y + f * 0.3,
-        value,
-        size,
-        INK,
-        `text-anchor="middle" font-weight="600" ${halo(size)}`,
-      ),
-    );
-  }
+  drawLabels(drawing.gi, giPx, INK);
+  drawLabels(drawing.mlc, mlcPx, RED);
 
   // Totals strip.
-  const totalY = totals === "excel" ? H * 0.975 : H * 0.965;
-  const totalSize = f * (totals === "excel" ? 1.28 : 1.02);
+  const totalY = H * 0.965;
+  const totalSize = f * 1.02;
   const gi = giTotal(drawing);
-  const mlc = drawing.mlc.total_m;
+  const mlc = mlcTotal(drawing);
   if (totals !== "none") {
     if (gi > 0) {
       parts.push(
@@ -538,30 +813,17 @@ export function isometricSvg(drawing: IsometricDrawing, opts: IsoSvgOptions): st
         ),
       );
     }
-    if (mlc != null && mlc > 0) {
-      if (totals === "full") {
-        parts.push(
-          text(
-            W * 0.97,
-            totalY,
-            `MLC PIPE :- ${formatLength(mlc)} m`,
-            totalSize,
-            RED,
-            `text-anchor="end" font-weight="700" ${halo(totalSize)}`,
-          ),
-        );
-      } else {
-        parts.push(
-          text(
-            W * 0.835,
-            totalY,
-            `${formatLength(mlc)} m`,
-            totalSize,
-            RED,
-            `font-weight="700" ${halo(totalSize)}`,
-          ),
-        );
-      }
+    if (mlc > 0) {
+      parts.push(
+        text(
+          W * 0.98,
+          totalY,
+          `MLC PIPE :- ${formatLength(mlc)} m`,
+          totalSize,
+          RED,
+          `text-anchor="end" font-weight="700" ${halo(totalSize)}`,
+        ),
+      );
     }
   }
 
@@ -570,10 +832,44 @@ export function isometricSvg(drawing: IsometricDrawing, opts: IsoSvgOptions): st
   )}</svg>`;
 }
 
-/** SVG as a data URL, ready for an <img> or a canvas. */
-export function isometricDataUrl(drawing: IsometricDrawing, opts: IsoSvgOptions): string {
-  const svg = isometricSvg(drawing, opts);
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+/** Small icon for a fitting legend chip. */
+export function isoItemIcon(type: IsoItemType, size = 28): string {
+  const f = size * 0.44;
+  const body = itemSymbolMarkup(type, size / 2, size / 2 - size * 0.04, f, 0, INK, false);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Arial, sans-serif">${body}</svg>`;
+}
+
+/** Small meter icon (two ports on top) for the legend. */
+export function isoMeterIcon(size = 28): string {
+  const w = size * 0.68;
+  const h = size * 0.38;
+  const pw = size * 0.12;
+  const ph = size * 0.15;
+  const x = (size - w) / 2;
+  const y = (size - h) / 2 + size * 0.08;
+  const left = x + w * 0.25;
+  const right = x + w * 0.75;
+  const top = y;
+  const tip = y - ph;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Arial, sans-serif"><rect x="${x.toFixed(
+    1,
+  )}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${(
+    size * 0.05
+  ).toFixed(1)}" fill="#ffffff" stroke="${INK}" stroke-width="${Math.max(1.1, size * 0.055).toFixed(
+    1,
+  )}"/><rect x="${(left - pw / 2).toFixed(1)}" y="${tip.toFixed(1)}" width="${pw.toFixed(
+    1,
+  )}" height="${(top - tip).toFixed(1)}" fill="#ffffff" stroke="${INK}" stroke-width="${Math.max(
+    1,
+    size * 0.05,
+  ).toFixed(1)}"/><rect x="${(right - pw / 2).toFixed(1)}" y="${tip.toFixed(1)}" width="${pw.toFixed(
+    1,
+  )}" height="${(top - tip).toFixed(1)}" fill="#ffffff" stroke="${INK}" stroke-width="${Math.max(
+    1,
+    size * 0.05,
+  ).toFixed(1)}"/><text x="${size / 2}" y="${(y + h * 0.7).toFixed(
+    1,
+  )}" font-size="${(size * 0.16).toFixed(1)}" fill="${INK}" text-anchor="middle" font-weight="700">MTR</text></svg>`;
 }
 
 /** Rasterise the drawing to a transparent PNG data URL. */

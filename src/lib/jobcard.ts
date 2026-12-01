@@ -48,7 +48,7 @@ function jobCardValues(
   const drawingGi =
     drawing && drawing.gi.segments.length > 0 ? giTotal(drawing) : null;
   const drawingMlc =
-    drawing && drawing.mlc.total_m != null ? mlcTotal(drawing) : null;
+    drawing && drawing.mlc.segments.length > 0 ? mlcTotal(drawing) : null;
   return {
     bp: valueOf(flat.bp_number),
     street: valueOf(siteName),
