@@ -296,11 +296,6 @@ function formatLength(m: number): string {
   return m.toFixed(2);
 }
 
-function formatUnit(m: number): string {
-  if (m >= 1) return `${m.toFixed(m % 1 === 0 ? 0 : 2)}`;
-  return `${m.toFixed(m >= 0.1 ? 1 : 2)}`;
-}
-
 function esc(value: string): string {
   return value
     .replace(/&/g, "&amp;")
@@ -347,39 +342,16 @@ function arrowHead(tip: Pt, from: Pt, colour: string, size: number): string {
 }
 
 interface GridSpec {
-  minorM: number;
-  majorM: number;
   minorPx: number;
   majorPx: number;
 }
 
-function gridSpecFor(scale: number): GridSpec {
-  let fineM = 0.01;
-  let boldM = 0.05;
-  let boldPx = boldM * scale;
-  let guard = 0;
-  while (boldPx < 3.5 && guard < 8) {
-    fineM *= 2;
-    boldM *= 2;
-    boldPx = boldM * scale;
-    guard += 1;
-  }
-  return {
-    minorM: fineM,
-    majorM: boldM,
-    minorPx: fineM * scale,
-    majorPx: boldPx,
-  };
-}
-
-/** Small lengths get a minimum visual length; runs over 1 m are compressed. */
+/**
+ * The drawing is schematic: it keeps small turns visible and compresses long runs
+ * so the route stays readable without pretending to be an exact scale drawing.
+ */
 function visualMetres(real: number): number {
-  const detailLimit = 1;
-  const compression = 0.35;
-  const minVisual = 0.15;
-  const detail =
-    real <= detailLimit ? real : detailLimit + (real - detailLimit) * compression;
-  return Math.max(minVisual, detail);
+  return Math.max(0.35, Math.sqrt(Math.max(0, real)));
 }
 
 function gridMarkup(
@@ -726,7 +698,10 @@ export function isometricSvg(drawing: IsometricDrawing, opts: IsoSvgOptions): st
   }
 
   // GI graph-paper grid: bold squares are 0.02 m, fine squares 0.01 m.
-  const grid = gridSpecFor(giScale);
+  const grid: GridSpec = {
+    minorPx: Math.max(16, f * 1.2),
+    majorPx: Math.max(48, f * 3.6),
+  };
   if (opts.grid) {
     parts.push(gridMarkup(`${clipId}-gi`, giStartPx, W, H, grid, f));
   }
@@ -737,8 +712,8 @@ export function isometricSvg(drawing: IsometricDrawing, opts: IsoSvgOptions): st
     mlcUnit.push(add(mlcUnit[mlcUnit.length - 1], dirPt(seg.dir, 1)));
   }
   const mlcStart = giMap({ x: PORT_X, y: PORT_TIP });
-  // One tap = two bold GI squares, with a floor so the red line never turns into dots.
-  const mlcStep = Math.max(36, Math.min(90, grid.majorPx * 2));
+  // A fixed, generous step keeps the MLC direction line readable.
+  const mlcStep = Math.max(48, Math.min(90, Math.min(W, H) * 0.11));
   const mlcPx = mlcUnit.map((p) => ({
     x: mlcStart.x + p.x * mlcStep,
     y: mlcStart.y + p.y * mlcStep,
@@ -1069,19 +1044,6 @@ export function isometricSvg(drawing: IsometricDrawing, opts: IsoSvgOptions): st
         totalSize,
         RED,
         `text-anchor="end" font-weight="700" ${halo(totalSize)}`,
-      ),
-    );
-  }
-  if (opts.grid) {
-    const scaleSize = Math.max(7, f * 0.5);
-    parts.push(
-      text(
-        W * 0.02,
-        totalY - Math.max(12, f * 1.05),
-        `GI bold square = ${formatUnit(grid.majorM)} m`,
-        scaleSize,
-        "#475569",
-        halo(scaleSize),
       ),
     );
   }

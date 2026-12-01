@@ -59,10 +59,10 @@ No app to install — it's just a website; add it to the home screen if you like
     isometric directions (**UP/DH**, **LEFT/R**, **IN/OUT**) for every GI turn and enter that turn's
     length. **GI is measured turn by turn.** The MLC is a flexible pipe: tap its directions only,
     each tap moves the red line one constant step, and enter the **single final MLC length** at the
-    end. Both runs are drawn on the **same isometric graph**; the MLC is labelled schematic. Small
-    GI turns stay readable: very short segments get a minimum visual length, the graph is on a
-    **0.05 m bold square**, and GI runs over 1 m are compressed so the turns near the meter never
-    collapse into one spot. A
+    end. Both runs are drawn on the **same isometric graph**; the MLC is labelled schematic. The
+    drawing is schematic, not a scale drawing: very short GI turns get a minimum visual length and
+    long runs are compressed, so the turns near the meter stay clear and never overlap. The
+    measurement is written on every turn; the light isometric grid is only a visual guide. A
     tappable fittings row adds a **regulator, service regulator (SR), isolation valve, appliance
     valve, union, wall or stove** at the end, and every joint in the **Flow** list has an **Add
     fitting** button so a missed fitting can be inserted between any two turns. The drawing is
