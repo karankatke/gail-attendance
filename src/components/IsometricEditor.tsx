@@ -312,8 +312,8 @@ export function IsometricEditor({
             <div className="relative aspect-[1200/620] w-full iso-preview">
               <div dangerouslySetInnerHTML={{ __html: preview }} />
               {!has ? (
-                <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                  <div className="rounded-xl bg-white/90 px-4 py-3 text-center shadow-sm ring-1 ring-slate-200">
+                <div className="pointer-events-none absolute inset-x-3 bottom-3 flex justify-center">
+                  <div className="rounded-xl bg-white/95 px-3 py-2 text-center shadow-sm ring-1 ring-slate-200">
                     <p className="text-sm font-bold text-slate-800">Start at the regulator</p>
                     <p className="mt-0.5 text-[11px] text-slate-500">
                       Tap a direction below, then enter that turn&rsquo;s length.
