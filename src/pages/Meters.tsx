@@ -304,6 +304,8 @@ function SiteMeters({
                 <p className={`text-xl font-bold ${overallTone.text}`}>{overallPct}%</p>
                 <p className="text-[10px] text-slate-400">overall</p>
               </>
+            ) : rows.length === 0 ? (
+              <p className="text-sm font-bold text-slate-500">No flats</p>
             ) : needDetails === 0 ? (
               <>
                 <p className="text-sm font-bold text-emerald-700">All details filled</p>
