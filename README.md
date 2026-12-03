@@ -46,10 +46,14 @@ No app to install — it's just a website; add it to the home screen if you like
   the original recorder and the editor are both clear. Meter number is free text, exactly as
   printed. Flats a supervisor adds by hand can be **edited or deleted**, as long as no meter record
   exists. The owner meter list marks partial records **Incomplete** and lists the **pending fields**,
-  and the owner can **edit or complete any meter record**. The owner's site view keeps each flat card
-  light — flat number, consumer and BP — with a **completion health bar and percentage**; tapping the
-  card opens the full record with the large meter photo, all readings, who recorded/edited it, the
-  pending list and the PDF actions. Every record shows **Recorded by** and, after a change, **Last
+  and the owner can **edit or complete any meter record**. The owner's site view groups flats by
+  **tower**: only the tower headers show at first, and tapping a tower opens just that tower's
+  flats. Each flat card shows the flat, consumer, BP and **meter number** on the left, and **what is
+  still missing** on the right; the percentage badge is gone and the colour bar stays. Tapping the
+  card opens the full record with the meter photo in a **full-screen, pinch/zoom viewer**, all
+  readings, who recorded/edited it, the pending list and the PDF actions. The legacy-sheet site
+  (**Arvind Sporcia**) keeps its original always-expanded layout and percentage so the imported
+  sheet stays separate. Every record shows **Recorded by** and, after a change, **Last
   edited by** with the date and time. The filled GAIL paper form is captured with a full-screen
   **document scanner** that always shows a **four-corner check** with full-page guidance, large
   adjustable corners, magnifier and nudge controls before straightening; detection pre-fills the

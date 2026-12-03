@@ -7,6 +7,7 @@ import { FlatEditForm } from "../components/FlatEditForm";
 import { MeterRecordForm } from "../components/MeterRecordForm";
 import { IsometricPreview } from "../components/IsometricPreview";
 import { MeterHistory } from "../components/MeterHistory";
+import { PhotoLightbox } from "../components/PhotoLightbox";
 import { DownloadIcon, ShareIcon } from "../components/icons";
 import { buildJobCardExcel, buildJobCardPdf, jobCardFileName, shareJobCard } from "../lib/jobcard";
 import { giTotal, mlcTotal, normaliseDrawing } from "../lib/isometric";
@@ -209,12 +210,20 @@ function SiteMeters({
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<MeterFlatRow | null>(null);
+  const [openTower, setOpenTower] = useState<string | null>(null);
+
+  // The imported colour-coded sheet is a different workflow: keep that site's
+  // page exactly as it was so the sheet and the app records never get mixed up.
+  const legacySite =
+    rows.some((r) => r.record?.sheet_status != null) ||
+    /arvind\s*sporcia/i.test(siteName);
 
   const doneRows = rows.filter((r) => isRecordComplete(r.record)) as {
     flat: SiteFlat;
     record: MeterRecord;
   }[];
   const startedRows = rows.filter((r) => r.record).length;
+  const needDetails = rows.length - doneRows.length;
   const drawingCount = rows.filter((r) => r.record?.isometric).length;
   const overallPct = rows.length
     ? Math.round(
@@ -270,6 +279,9 @@ function SiteMeters({
     return Array.from(m.entries()).sort((a, b) => a[0].localeCompare(b[0]));
   }, [rows]);
 
+  const towerLabel = (tower: string) =>
+    tower && tower !== "—" ? `Tower ${tower}` : "Flats";
+
   return (
     <div className="space-y-4">
       <button onClick={onBack} className="text-sm font-semibold text-brand-700">
@@ -287,10 +299,24 @@ function SiteMeters({
             <p className="font-semibold text-slate-900">{siteName}</p>
           </div>
           <div className="text-right">
-            <p className={`text-xl font-bold ${overallTone.text}`}>
-              {overallPct}%
-            </p>
-            <p className="text-[10px] text-slate-400">overall</p>
+            {legacySite ? (
+              <>
+                <p className={`text-xl font-bold ${overallTone.text}`}>{overallPct}%</p>
+                <p className="text-[10px] text-slate-400">overall</p>
+              </>
+            ) : needDetails === 0 ? (
+              <>
+                <p className="text-sm font-bold text-emerald-700">All details filled</p>
+                <p className="text-[10px] text-slate-400">every flat</p>
+              </>
+            ) : (
+              <>
+                <p className={`text-xl font-bold ${overallTone.text}`}>{needDetails}</p>
+                <p className="text-[10px] text-slate-400">
+                  {needDetails === 1 ? "flat needs details" : "flats need details"}
+                </p>
+              </>
+            )}
           </div>
         </div>
         <div className="h-2 overflow-hidden rounded-full bg-slate-100">
@@ -335,7 +361,7 @@ function SiteMeters({
 
       {rows.length === 0 ? (
         <Empty title="No flats" hint="This site has no flat list yet." />
-      ) : (
+      ) : legacySite ? (
         <div className="space-y-4">
           {groups.map(([tower, list]) => {
             const completeCount = list.filter((r) => isRecordComplete(r.record)).length;
@@ -373,10 +399,132 @@ function SiteMeters({
                       row={r}
                       siteName={siteName}
                       profileNames={profileNames}
+                      variant="legacy"
                       onEdit={() => setEditing(r)}
                     />
                   ))}
                 </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : groups.length <= 1 ? (
+        <div className="space-y-4">
+          {groups.map(([tower, list]) => {
+            const completeCount = list.filter((r) => isRecordComplete(r.record)).length;
+            const allComplete = list.length > 0 && completeCount === list.length;
+            return (
+              <div key={tower}>
+                <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
+                  <p className="text-sm font-medium text-slate-500">{towerLabel(tower)}</p>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] text-slate-400">
+                      {completeCount}/{list.length}
+                    </span>
+                    <button
+                      onClick={() => towerPdf(tower, list)}
+                      disabled={!allComplete || towerBusy === tower}
+                      className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
+                        allComplete
+                          ? "bg-brand-50 text-brand-700 active:bg-brand-100"
+                          : "bg-slate-100 text-slate-400"
+                      } disabled:opacity-60`}
+                    >
+                      {allComplete ? <DownloadIcon className="h-3 w-3" /> : null}
+                      {towerBusy === tower
+                        ? "Building…"
+                        : allComplete
+                          ? "Tower PDF"
+                          : `${list.length - completeCount} pending`}
+                    </button>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  {list.map((r) => (
+                    <OwnerRow
+                      key={r.flat.id}
+                      row={r}
+                      siteName={siteName}
+                      profileNames={profileNames}
+                      variant="details"
+                      onEdit={() => setEditing(r)}
+                    />
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {groups.map(([tower, list]) => {
+            const completeCount = list.filter((r) => isRecordComplete(r.record)).length;
+            const allComplete = list.length > 0 && completeCount === list.length;
+            const expanded = openTower === tower;
+            const need = list.length - completeCount;
+            return (
+              <div
+                key={tower}
+                className="overflow-hidden rounded-2xl border border-slate-200 bg-white"
+              >
+                <div className="flex items-stretch gap-1 p-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setOpenTower(expanded ? null : tower)}
+                    className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-2 py-2 text-left active:bg-slate-50"
+                  >
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-sm font-bold text-brand-700">
+                      {tower && tower !== "—" ? tower : "—"}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-bold text-slate-900">
+                        {towerLabel(tower)}
+                      </span>
+                      <span className="block text-[11px] leading-tight text-slate-400">
+                        {list.length} {list.length === 1 ? "flat" : "flats"} ·{" "}
+                        {completeCount} complete · {need} {need === 1 ? "needs" : "need"} details
+                      </span>
+                    </span>
+                    <span
+                      className={`shrink-0 text-xs text-slate-400 transition-transform ${
+                        expanded ? "rotate-180" : ""
+                      }`}
+                    >
+                      ▾
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => towerPdf(tower, list)}
+                    disabled={!allComplete || towerBusy === tower}
+                    className={`flex shrink-0 items-center gap-1 self-center rounded-lg px-2.5 py-1.5 text-[11px] font-semibold ${
+                      allComplete
+                        ? "bg-brand-50 text-brand-700 active:bg-brand-100"
+                        : "bg-slate-100 text-slate-400"
+                    } disabled:opacity-60`}
+                  >
+                    {allComplete ? <DownloadIcon className="h-3 w-3" /> : null}
+                    {towerBusy === tower
+                      ? "Building…"
+                      : allComplete
+                        ? "Tower PDF"
+                        : `${need} pending`}
+                  </button>
+                </div>
+                {expanded ? (
+                  <div className="space-y-2 border-t border-slate-100 p-2">
+                    {list.map((r) => (
+                      <OwnerRow
+                        key={r.flat.id}
+                        row={r}
+                        siteName={siteName}
+                        profileNames={profileNames}
+                        variant="details"
+                        onEdit={() => setEditing(r)}
+                      />
+                    ))}
+                  </div>
+                ) : null}
               </div>
             );
           })}
@@ -401,17 +549,21 @@ function OwnerRow({
   row,
   siteName,
   profileNames,
+  variant,
   onEdit,
 }: {
   row: MeterFlatRow;
   siteName: string;
   profileNames: Map<string, string>;
+  variant: "legacy" | "details";
   onEdit: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const progress = meterProgress(row.record);
   const tone = progressTone(progress.pct, !!row.record);
   const sheetBadge = sheetStatusBadge(row.record?.sheet_status);
+  const missing = missingMeterFields(row.record);
+  const meterNo = row.record?.meter_reading?.trim() || "—";
 
   return (
     <Card className={`overflow-hidden border-l-4 ${tone.border}`}>
@@ -419,27 +571,59 @@ function OwnerRow({
         onClick={() => setOpen(true)}
         className="w-full p-3 text-left active:bg-slate-50"
       >
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-base font-bold text-slate-900">{row.flat.flat_number}</p>
-            <p className="truncate text-sm text-slate-600">
-              {row.flat.consumer_name ?? "—"}
-            </p>
-            <p className="text-xs text-slate-400">BP {row.flat.bp_number ?? "—"}</p>
-          </div>
-          <div className="shrink-0 text-right">
-            <span
-              className={`inline-block rounded-full px-2 py-0.5 text-xs font-bold ${tone.badge}`}
-            >
-              {progress.pct}%
-            </span>
-            {sheetBadge ? (
-              <p className={`mt-1 text-[9px] font-semibold ${sheetBadge.text}`}>
-                {sheetBadge.label}
+        {variant === "legacy" ? (
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-base font-bold text-slate-900">{row.flat.flat_number}</p>
+              <p className="truncate text-sm text-slate-600">
+                {row.flat.consumer_name ?? "—"}
               </p>
-            ) : null}
+              <p className="text-xs text-slate-400">BP {row.flat.bp_number ?? "—"}</p>
+            </div>
+            <div className="shrink-0 text-right">
+              <span
+                className={`inline-block rounded-full px-2 py-0.5 text-xs font-bold ${tone.badge}`}
+              >
+                {progress.pct}%
+              </span>
+              {sheetBadge ? (
+                <p className={`mt-1 text-[9px] font-semibold ${sheetBadge.text}`}>
+                  {sheetBadge.label}
+                </p>
+              ) : null}
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-base font-bold text-slate-900">{row.flat.flat_number}</p>
+              <p className="truncate text-sm text-slate-600">
+                {row.flat.consumer_name ?? "—"}
+              </p>
+              <p className="text-xs text-slate-400">
+                BP {row.flat.bp_number ?? "—"} · Meter {meterNo}
+              </p>
+            </div>
+            <div className="w-[44%] shrink-0 text-right">
+              {missing.length === 0 ? (
+                <p className="text-[11px] font-semibold text-emerald-700">
+                  All details filled
+                </p>
+              ) : !row.record ? (
+                <p className="text-[11px] font-semibold text-slate-500">Not started</p>
+              ) : (
+                <>
+                  <p className="text-[9px] font-semibold uppercase tracking-wide text-amber-700">
+                    Missing
+                  </p>
+                  <p className="mt-0.5 text-left text-[10px] font-medium leading-snug text-amber-800">
+                    {missing.join(" · ")}
+                  </p>
+                </>
+              )}
+            </div>
+          </div>
+        )}
         <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
           <div
             className={`h-full rounded-full transition-all ${tone.bar}`}
@@ -495,8 +679,10 @@ function MeterViewer({
   const [busy, setBusy] = useState<
     "form" | "meter" | "meter-image" | "jobcard-pdf" | "jobcard-xlsx" | null
   >(null);
-  const [zoom, setZoom] = useState<string | null>(null);
+  const [zoom, setZoom] = useState<{ url: string; label: string } | null>(null);
   const [editOpen, setEditOpen] = useState(false);
+
+  useBackLayer(!!zoom, () => setZoom(null));
 
   useEffect(() => {
     let cancelled = false;
@@ -589,7 +775,7 @@ function MeterViewer({
               label="Meter photo"
               url={meter}
               loading={!!rec.meter_photo_path && !meter && !imagesLoaded}
-              onZoom={setZoom}
+              onZoom={(url) => setZoom({ url, label: "Meter photo" })}
             />
 
             {rec.isometric ? (
@@ -651,13 +837,15 @@ function MeterViewer({
                   label="Stove photo (on)"
                   url={valve}
                   loading={!!rec.valve_photo_path && !valve && !imagesLoaded}
-                  onZoom={setZoom}
+                  onZoom={(url) => setZoom({ url, label: "Stove photo" })}
                 />
                 <div>
                   <p className="mb-1 text-[11px] font-medium text-slate-500">GAIL form</p>
                   <button
                     type="button"
-                    onClick={() => (form ? setZoom(form) : undefined)}
+                    onClick={() =>
+                      form ? setZoom({ url: form, label: "GAIL form" }) : undefined
+                    }
                     className="flex max-h-80 min-h-28 w-full items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50 text-[11px] text-slate-400"
                   >
                     {form ? (
@@ -815,12 +1003,7 @@ function MeterViewer({
       ) : null}
 
       {zoom ? (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4"
-          onClick={() => setZoom(null)}
-        >
-          <img src={zoom} alt="" className="max-h-full max-w-full rounded-xl object-contain" />
-        </div>
+        <PhotoLightbox url={zoom.url} label={zoom.label} onClose={() => setZoom(null)} />
       ) : null}
     </Modal>
   );
