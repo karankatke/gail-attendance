@@ -33,6 +33,7 @@ import {
   buildSitePdf,
   pdfFileName,
   sharePdf,
+  statusPdfFileName,
 } from "../lib/pdf";
 import type { MeterFlatRow, MeterRecord, Profile, SiteFlat, WorkLocation } from "../lib/types";
 
@@ -235,13 +236,13 @@ function SiteMeters({
   const overallTone = progressTone(overallPct, startedRows > 0);
 
   const combined = async () => {
-    if (doneRows.length === 0) return;
+    if (rows.length === 0) return;
     setBusy(true);
     setError(null);
-    setProgress({ done: 0, total: doneRows.length });
+    setProgress({ done: 0, total: rows.length });
     try {
-      const doc = await buildSitePdf(siteName, doneRows, (done, total) => setProgress({ done, total }));
-      await sharePdf(doc, pdfFileName(siteName));
+      const doc = await buildSitePdf(siteName, rows, (done, total) => setProgress({ done, total }));
+      await sharePdf(doc, statusPdfFileName(siteName));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not build the PDF");
     } finally {
@@ -251,16 +252,12 @@ function SiteMeters({
   };
 
   const towerPdf = async (tower: string, list: MeterFlatRow[]) => {
-    const complete = list.filter((r) => isRecordComplete(r.record)) as {
-      flat: SiteFlat;
-      record: MeterRecord;
-    }[];
-    if (list.length === 0 || complete.length !== list.length) return;
+    if (list.length === 0) return;
     setTowerBusy(tower);
     setError(null);
     try {
-      const doc = await buildSitePdf(`${siteName} · Tower ${tower}`, complete);
-      await sharePdf(doc, pdfFileName(`${siteName} Tower ${tower}`));
+      const doc = await buildSitePdf(`${siteName} · Tower ${tower}`, list);
+      await sharePdf(doc, statusPdfFileName(`${siteName} Tower ${tower}`));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not build the tower PDF");
     } finally {
@@ -281,6 +278,21 @@ function SiteMeters({
 
   const towerLabel = (tower: string) =>
     tower && tower !== "—" ? `Tower ${tower}` : "Flats";
+
+  const towerPdfButton = (tower: string, list: MeterFlatRow[]) => {
+    if (list.length <= 10) return null;
+    return (
+      <button
+        type="button"
+        onClick={() => towerPdf(tower, list)}
+        disabled={towerBusy === tower}
+        className="inline-flex shrink-0 items-center gap-1 self-center rounded-lg bg-brand-50 px-2.5 py-1 text-[11px] font-semibold text-brand-700 active:bg-brand-100 disabled:opacity-60"
+      >
+        <DownloadIcon className="h-3 w-3" />
+        {towerBusy === tower ? "Building…" : "Tower PDF"}
+      </button>
+    );
+  };
 
   return (
     <div className="space-y-4">
@@ -344,19 +356,24 @@ function SiteMeters({
         <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
           Internal record
         </p>
-        <Button onClick={combined} disabled={busy || doneRows.length === 0} className="w-full">
+        <Button onClick={combined} disabled={busy || rows.length === 0} className="w-full">
           <span className="inline-flex items-center justify-center gap-1.5">
             <DownloadIcon />
             {busy
               ? progress
                 ? `Building… ${progress.done}/${progress.total}`
                 : "Building…"
-              : `Download full site PDF (${doneRows.length} complete)`}
+              : `Download site status PDF (${rows.length} flat${rows.length === 1 ? "" : "s"})`}
           </span>
         </Button>
         <p className="text-[11px] text-slate-400">
-          All details, photos and form scans, one flat per page. Tower PDFs unlock when every flat
-          in that tower is complete.
+          Every flat gets its own page, including flats with no record yet. It prints what is
+          missing and the date of the download. The file is named with today&rsquo;s date:{" "}
+          <b className="font-medium text-slate-500">{statusPdfFileName(siteName)}</b>.
+        </p>
+        <p className="text-[11px] text-slate-400">
+          Tower PDFs only appear when a tower has more than 10 flats; smaller towers are covered by
+          this one site PDF.
         </p>
         {error ? <p className="text-sm text-red-600">{error}</p> : null}
       </Card>
@@ -367,7 +384,6 @@ function SiteMeters({
         <div className="space-y-4">
           {groups.map(([tower, list]) => {
             const completeCount = list.filter((r) => isRecordComplete(r.record)).length;
-            const allComplete = list.length > 0 && completeCount === list.length;
             return (
               <div key={tower}>
                 <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
@@ -376,22 +392,7 @@ function SiteMeters({
                     <span className="text-[11px] text-slate-400">
                       {completeCount}/{list.length}
                     </span>
-                    <button
-                      onClick={() => towerPdf(tower, list)}
-                      disabled={!allComplete || towerBusy === tower}
-                      className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
-                        allComplete
-                          ? "bg-brand-50 text-brand-700 active:bg-brand-100"
-                          : "bg-slate-100 text-slate-400"
-                      } disabled:opacity-60`}
-                    >
-                      {allComplete ? <DownloadIcon className="h-3 w-3" /> : null}
-                      {towerBusy === tower
-                        ? "Building…"
-                        : allComplete
-                          ? "Tower PDF"
-                          : `${list.length - completeCount} pending`}
-                    </button>
+                    {towerPdfButton(tower, list)}
                   </div>
                 </div>
                 <div className="space-y-2">
@@ -414,7 +415,6 @@ function SiteMeters({
         <div className="space-y-4">
           {groups.map(([tower, list]) => {
             const completeCount = list.filter((r) => isRecordComplete(r.record)).length;
-            const allComplete = list.length > 0 && completeCount === list.length;
             return (
               <div key={tower}>
                 <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
@@ -423,22 +423,7 @@ function SiteMeters({
                     <span className="text-[11px] text-slate-400">
                       {completeCount}/{list.length}
                     </span>
-                    <button
-                      onClick={() => towerPdf(tower, list)}
-                      disabled={!allComplete || towerBusy === tower}
-                      className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
-                        allComplete
-                          ? "bg-brand-50 text-brand-700 active:bg-brand-100"
-                          : "bg-slate-100 text-slate-400"
-                      } disabled:opacity-60`}
-                    >
-                      {allComplete ? <DownloadIcon className="h-3 w-3" /> : null}
-                      {towerBusy === tower
-                        ? "Building…"
-                        : allComplete
-                          ? "Tower PDF"
-                          : `${list.length - completeCount} pending`}
-                    </button>
+                    {towerPdfButton(tower, list)}
                   </div>
                 </div>
                 <div className="space-y-2">
@@ -461,7 +446,6 @@ function SiteMeters({
         <div className="space-y-2">
           {groups.map(([tower, list]) => {
             const completeCount = list.filter((r) => isRecordComplete(r.record)).length;
-            const allComplete = list.length > 0 && completeCount === list.length;
             const expanded = openTower === tower;
             const need = list.length - completeCount;
             return (
@@ -495,23 +479,7 @@ function SiteMeters({
                       ▾
                     </span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => towerPdf(tower, list)}
-                    disabled={!allComplete || towerBusy === tower}
-                    className={`flex shrink-0 items-center gap-1 self-center rounded-lg px-2.5 py-1.5 text-[11px] font-semibold ${
-                      allComplete
-                        ? "bg-brand-50 text-brand-700 active:bg-brand-100"
-                        : "bg-slate-100 text-slate-400"
-                    } disabled:opacity-60`}
-                  >
-                    {allComplete ? <DownloadIcon className="h-3 w-3" /> : null}
-                    {towerBusy === tower
-                      ? "Building…"
-                      : allComplete
-                        ? "Tower PDF"
-                        : `${need} pending`}
-                  </button>
+                  {towerPdfButton(tower, list)}
                 </div>
                 {expanded ? (
                   <div className="space-y-2 border-t border-slate-100 p-2">

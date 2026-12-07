@@ -51,6 +51,17 @@ export function prettyDate(iso: string): string {
   return `${WEEKDAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]}`;
 }
 
+const LONG_MONTHS = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+
+/** "7 December 2026" — used on status reports and filenames. */
+export function prettyDateLong(iso: string): string {
+  const d = parseISO(iso);
+  return `${d.getDate()} ${LONG_MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+}
+
 export function prettyRange(from: string, to: string): string {
   const a = parseISO(from);
   const b = parseISO(to);

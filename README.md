@@ -83,8 +83,9 @@ No app to install — it's just a website; add it to the home screen if you like
     **meter photo PDF** is the **photo alone, full page, under 1 MB** (no headings or details). The
     **GAIL form PDF** is the scanned form. GI, MLC and **total piping = GI + MLC** stay visible in the
     app on the flat row and the flat viewer.
-  - **Internal record** — the owner-only **full site PDF** (every detail and photo, one flat per page)
-    and **tower PDFs**, which unlock only when every flat in that tower is complete.
+  - **Internal record** — an owner-only **site status PDF** with every flat on its own page,
+    including flats with no record. It lists what is missing, prints the status date, and is
+    available at any completeness. **Tower PDFs** appear only when a tower has more than 10 flats.
   - **Legacy sheet status** — where an older colour-coded status sheet was imported (for example
     Arvind Sporcia), the owner site page keeps the sheet's own flags: anomaly, pending, missing,
     not allotted, review and no-flags counts, the most common gaps, and each flat's full sheet

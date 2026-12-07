@@ -1,11 +1,24 @@
 import type { jsPDF } from "jspdf";
-import { meterPhotoUrl } from "./meters";
-import { prettyDate, todayISO } from "./dates";
-import type { MeterRecord, SiteFlat } from "./types";
+import { isRecordComplete, METER_FIELD_TOTAL, meterPhotoUrl, missingMeterFields } from "./meters";
+import { prettyDate, prettyDateLong, todayISO } from "./dates";
+import type { MeterFlatRow, MeterRecord, SiteFlat } from "./types";
 
 const M = 14;
 const PAGE_W = 210;
 const CONTENT_W = PAGE_W - M * 2;
+
+/** Keep text inside the PDF's built-in WinAnsi font. */
+function pdfText(value: string): string {
+  return value
+    .replace(/₹/g, "Rs.")
+    .replace(/[·•]/g, "-")
+    .replace(/[–—]/g, "-")
+    .replace(/[‘’]/g, "'")
+    .replace(/[“”]/g, '"')
+    .replace(/\u00a0/g, " ")
+    .normalize("NFKD")
+    .replace(/[^\x20-\x7E\n]/g, "");
+}
 
 interface Img {
   data: string;
@@ -111,7 +124,11 @@ function placeholder(doc: jsPDF, x: number, y: number, w: number, h: number, lab
   doc.text(label, x + w / 2, y + h / 2, { align: "center" });
 }
 
-function fieldRows(siteName: string, flat: SiteFlat, rec: MeterRecord): [string, string][] {
+function fieldRows(
+  siteName: string,
+  flat: SiteFlat,
+  rec: MeterRecord | null,
+): [string, string][] {
   const rows: [string, string][] = [
     ["Site", siteName],
     ["Tower", flat.tower ?? "—"],
@@ -120,19 +137,28 @@ function fieldRows(siteName: string, flat: SiteFlat, rec: MeterRecord): [string,
     ["Consumer name", flat.consumer_name ?? "—"],
     ["BP number", flat.bp_number ?? "—"],
     ["Application no.", flat.application_no ?? "—"],
-    ["Meter number", rec.meter_reading ?? "—"],
-    ["Initial meter reading", rec.initial_meter_reading != null ? String(rec.initial_meter_reading) : "—"],
-    ["Meter make", rec.meter_make ?? "—"],
-    ["Meter side", rec.meter_side ?? "—"],
-    ["GI piping", rec.gi_pipe_length_m != null ? `${rec.gi_pipe_length_m.toFixed(2)} m` : "—"],
-    ["MLC piping", rec.mlc_pipe_length_m != null ? `${rec.mlc_pipe_length_m.toFixed(2)} m` : "—"],
+    ["Meter number", rec?.meter_reading ?? "—"],
+    [
+      "Initial meter reading",
+      rec?.initial_meter_reading != null ? String(rec.initial_meter_reading) : "—",
+    ],
+    ["Meter make", rec?.meter_make ?? "—"],
+    ["Meter side", rec?.meter_side ?? "—"],
+    [
+      "GI piping",
+      rec?.gi_pipe_length_m != null ? `${rec.gi_pipe_length_m.toFixed(2)} m` : "—",
+    ],
+    [
+      "MLC piping",
+      rec?.mlc_pipe_length_m != null ? `${rec.mlc_pipe_length_m.toFixed(2)} m` : "—",
+    ],
     [
       "Total piping",
-      rec.gi_pipe_length_m != null && rec.mlc_pipe_length_m != null
+      rec?.gi_pipe_length_m != null && rec?.mlc_pipe_length_m != null
         ? `${(rec.gi_pipe_length_m + rec.mlc_pipe_length_m).toFixed(2)} m (GI + MLC)`
         : "—",
     ],
-    ...(rec.reported_total_piping_m != null
+    ...(rec?.reported_total_piping_m != null
       ? ([
           [
             "Sheet total piping",
@@ -140,31 +166,83 @@ function fieldRows(siteName: string, flat: SiteFlat, rec: MeterRecord): [string,
           ],
         ] as [string, string][])
       : []),
-    ["Work date", prettyDate(rec.work_date)],
+    ["Work date", rec?.work_date ? prettyDate(rec.work_date) : "—"],
   ];
-  if (rec.remarks && rec.remarks.trim()) rows.push(["Remarks", rec.remarks.trim()]);
+  if (rec?.remarks && rec.remarks.trim()) rows.push(["Remarks", rec.remarks.trim()]);
   return rows;
+}
+
+interface StatusInfo {
+  complete: boolean;
+  label: string;
+  missing: string[];
+  done: number;
+}
+
+function statusInfo(rec: MeterRecord | null): StatusInfo {
+  if (!rec) {
+    return { complete: false, label: "Not started", missing: [], done: 0 };
+  }
+  const missing = missingMeterFields(rec);
+  const done = Math.max(0, METER_FIELD_TOTAL - missing.length);
+  return {
+    complete: missing.length === 0,
+    label: missing.length === 0 ? "Complete" : `${done}/${METER_FIELD_TOTAL} details`,
+    missing,
+    done,
+  };
+}
+
+function drawStatusBadge(doc: jsPDF, right: number, top: number, info: StatusInfo) {
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(7.5);
+  const width = doc.getTextWidth(info.label) + 8;
+  const x = right - width;
+  const fill: [number, number, number] = info.complete
+    ? [236, 253, 245]
+    : info.done > 0
+      ? [255, 251, 235]
+      : [254, 242, 242];
+  const stroke: [number, number, number] = info.complete
+    ? [153, 246, 228]
+    : info.done > 0
+      ? [253, 230, 138]
+      : [254, 205, 211];
+  const text: [number, number, number] = info.complete
+    ? [15, 118, 110]
+    : info.done > 0
+      ? [180, 83, 9]
+      : [190, 18, 60];
+  doc.setFillColor(fill[0], fill[1], fill[2]);
+  doc.setDrawColor(stroke[0], stroke[1], stroke[2]);
+  doc.roundedRect(x, top, width, 7, 2, 2, "FD");
+  doc.setTextColor(text[0], text[1], text[2]);
+  doc.text(info.label, x + width / 2, top + 4.8, { align: "center" });
 }
 
 function renderFlatPage(
   doc: jsPDF,
   siteName: string,
   flat: SiteFlat,
-  rec: MeterRecord,
+  rec: MeterRecord | null,
   meterImg: Img | null,
   valveImg: Img | null,
   showStove = true,
+  statusDate = todayISO(),
 ) {
+  const info = statusInfo(rec);
+
   // Header
   doc.setFontSize(9);
   doc.setTextColor(120);
-  doc.text(siteName.toUpperCase(), M, M);
+  doc.text(pdfText(siteName.toUpperCase()), M, M);
+  drawStatusBadge(doc, PAGE_W - M, M - 4, info);
   doc.setFontSize(17);
   doc.setTextColor(17);
-  doc.text(`Flat ${flat.flat_number}`, M, M + 7);
-  doc.setFontSize(11);
+  doc.text(`Flat ${pdfText(flat.flat_number)}`, M, M + 7);
+  doc.setFontSize(10);
   doc.setTextColor(95);
-  doc.text("Gas Meter Conversion Record", M, M + 13);
+  doc.text("Gas meter conversion - Internal status", M, M + 13);
   doc.setDrawColor(215);
   doc.line(M, M + 16, PAGE_W - M, M + 16);
 
@@ -175,18 +253,60 @@ function renderFlatPage(
   const valueX = 78;
   for (const [label, value] of fieldRows(siteName, flat, rec)) {
     doc.setTextColor(120);
-    doc.text(label, labelX, y);
+    doc.text(pdfText(label), labelX, y);
     doc.setTextColor(20);
-    const lines = doc.splitTextToSize(value, PAGE_W - M - valueX);
+    const lines = doc.splitTextToSize(pdfText(value), PAGE_W - M - valueX);
     doc.text(lines[0] ?? "", valueX, y);
     y += 6.5;
   }
 
+  // Missing / status box
+  y += 2;
+  const body = info.complete
+    ? "All required meter details, photos and the GAIL form are filled."
+    : rec
+      ? info.missing.join(", ")
+      : "No meter record yet. Nothing has been filled for this flat.";
+  const heading = info.complete
+    ? "All details filled"
+    : rec
+      ? `Missing details (${info.missing.length})`
+      : "Not started";
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8);
+  const bodyLines = doc.splitTextToSize(pdfText(body), CONTENT_W - 6);
+  const boxH = 9 + bodyLines.length * 3.6;
+  const fill: [number, number, number] = info.complete
+    ? [236, 253, 245]
+    : rec
+      ? [255, 251, 235]
+      : [254, 242, 242];
+  const stroke: [number, number, number] = info.complete
+    ? [153, 246, 228]
+    : rec
+      ? [253, 230, 138]
+      : [254, 205, 211];
+  const ink: [number, number, number] = info.complete
+    ? [15, 118, 110]
+    : rec
+      ? [146, 64, 14]
+      : [190, 18, 60];
+  doc.setFillColor(fill[0], fill[1], fill[2]);
+  doc.setDrawColor(stroke[0], stroke[1], stroke[2]);
+  doc.roundedRect(M, y, CONTENT_W, boxH, 2, 2, "FD");
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8.5);
+  doc.setTextColor(ink[0], ink[1], ink[2]);
+  doc.text(heading, M + 3, y + 4.5);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8);
+  doc.text(bodyLines, M + 3, y + 9);
+  y += boxH + 3;
+
   // Photos
-  y += 3;
   const gap = 6;
   const boxW = showStove ? (CONTENT_W - gap) / 2 : CONTENT_W;
-  const boxH = showStove ? 74 : 95;
+  const boxH2 = showStove ? 74 : 95;
   const meterX = M;
   const valveX = M + boxW + gap;
 
@@ -196,19 +316,20 @@ function renderFlatPage(
   if (showStove) doc.text("Stove photo (on)", valveX, y);
   const imgY = y + 3;
 
-  if (meterImg) drawFitted(doc, meterImg, meterX, imgY, boxW, boxH);
-  else placeholder(doc, meterX, imgY, boxW, boxH, "No photo");
+  if (meterImg) drawFitted(doc, meterImg, meterX, imgY, boxW, boxH2);
+  else placeholder(doc, meterX, imgY, boxW, boxH2, "No photo");
 
   if (showStove) {
-    if (valveImg) drawFitted(doc, valveImg, valveX, imgY, boxW, boxH);
-    else placeholder(doc, valveX, imgY, boxW, boxH, "No photo");
+    if (valveImg) drawFitted(doc, valveImg, valveX, imgY, boxW, boxH2);
+    else placeholder(doc, valveX, imgY, boxW, boxH2, "No photo");
   }
 
   // Footer
+  doc.setFont("helvetica", "normal");
   doc.setFontSize(8);
   doc.setTextColor(150);
   doc.text(
-    `Generated ${prettyDate(todayISO())} · Attendance Register`,
+    `Status as on ${prettyDateLong(statusDate)} - Internal status record`,
     M,
     297 - 8,
   );
@@ -223,13 +344,17 @@ function renderFormPage(
 ) {
   doc.setFontSize(9);
   doc.setTextColor(120);
-  doc.text(siteName.toUpperCase(), M, M);
+  doc.text(pdfText(siteName.toUpperCase()), M, M);
   doc.setFontSize(15);
   doc.setTextColor(17);
-  doc.text(`Flat ${flat.flat_number} — GAIL form`, M, M + 7);
+  doc.text(`Flat ${pdfText(flat.flat_number)} - GAIL form`, M, M + 7);
   doc.setFontSize(10);
   doc.setTextColor(95);
-  doc.text(`Meter no. ${rec.meter_reading ?? "—"} · ${prettyDate(rec.work_date)}`, M, M + 13);
+  doc.text(
+    `Meter no. ${pdfText(rec.meter_reading ?? "-")} - ${prettyDate(rec.work_date)}`,
+    M,
+    M + 13,
+  );
   doc.setDrawColor(215);
   doc.line(M, M + 16, PAGE_W - M, M + 16);
 
@@ -240,7 +365,7 @@ function renderFormPage(
 
   doc.setFontSize(8);
   doc.setTextColor(150);
-  doc.text(`Generated ${prettyDate(todayISO())} · Attendance Register`, M, 297 - 8);
+  doc.text(`Generated ${prettyDate(todayISO())} - Attendance Register`, M, 297 - 8);
 }
 
 export async function buildFlatPdf(siteName: string, flat: SiteFlat, rec: MeterRecord): Promise<jsPDF> {
@@ -261,43 +386,81 @@ export async function buildFlatPdf(siteName: string, flat: SiteFlat, rec: MeterR
 
 export async function buildSitePdf(
   siteName: string,
-  items: { flat: SiteFlat; record: MeterRecord }[],
+  rows: MeterFlatRow[],
   onProgress?: (done: number, total: number) => void,
+  statusDate = todayISO(),
 ): Promise<jsPDF> {
   const { jsPDF: JsPDF } = await import("jspdf");
   const doc = new JsPDF({ unit: "mm", format: "a4" });
 
+  const complete = rows.filter((row) => isRecordComplete(row.record)).length;
+  const towers = new Map<string, number>();
+  for (const row of rows) {
+    const key = row.flat.tower ?? "-";
+    towers.set(key, (towers.get(key) ?? 0) + 1);
+  }
+
   // Cover
+  doc.setFont("helvetica", "bold");
   doc.setFontSize(20);
   doc.setTextColor(17);
-  doc.text(siteName, M, 40);
-  doc.setFontSize(13);
+  doc.text(pdfText(siteName), M, 40);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(12);
   doc.setTextColor(90);
-  doc.text("Gas Meter Conversion Records", M, 50);
+  doc.text("Internal status report - Gas meter conversion", M, 50);
   doc.setDrawColor(215);
   doc.line(M, 54, PAGE_W - M, 54);
+
   doc.setFontSize(11);
   doc.setTextColor(30);
-  doc.text(`Flats recorded: ${items.length}`, M, 66);
-  doc.text(`Generated: ${prettyDate(todayISO())}`, M, 74);
+  doc.text(`Status as on: ${prettyDateLong(statusDate)}`, M, 66);
+  doc.text(`Flats: ${rows.length}`, M, 74);
+  doc.text(`Complete: ${complete}`, M, 82);
+  doc.text(`Needs details: ${rows.length - complete}`, M, 90);
+
+  if (towers.size > 0) {
+    const towerText = [...towers.entries()]
+      .map(([tower, count]) => `${tower === "-" ? "No tower" : `Tower ${tower}`} (${count})`)
+      .join(", ");
+    const lines = doc.splitTextToSize(pdfText(`Towers: ${towerText}`), CONTENT_W);
+    doc.text(lines, M, 98);
+  }
+
+  doc.setFontSize(9);
+  doc.setTextColor(110);
+  const note = doc.splitTextToSize(
+    "Each flat has its own page. Incomplete and not-started flats are included, with the missing details listed. Tower PDFs are only needed for towers with more than 10 flats.",
+    CONTENT_W,
+  );
+  doc.text(note, M, 112);
+  doc.setFontSize(8);
+  doc.setTextColor(150);
+  doc.text(`Status as on ${prettyDateLong(statusDate)} - Internal status record`, M, 297 - 8);
 
   let done = 0;
-  for (const { flat, record } of items) {
-    const [meterImg, valveImg, formImg] = await Promise.all([
-      loadImage(record.meter_photo_path),
-      loadImage(record.valve_photo_path),
-      loadImage(record.form_photo_path),
+  for (const row of rows) {
+    const rec = row.record;
+    const [meterImg, valveImg] = await Promise.all([
+      loadImage(rec?.meter_photo_path ?? null),
+      loadImage(rec?.valve_photo_path ?? null),
     ]);
     doc.addPage();
-    renderFlatPage(doc, siteName, flat, record, meterImg, valveImg);
-    if (formImg) {
-      doc.addPage();
-      renderFormPage(doc, siteName, flat, record, formImg);
-    }
+    renderFlatPage(doc, siteName, row.flat, rec, meterImg, valveImg, true, statusDate);
     done += 1;
-    onProgress?.(done, items.length);
+    onProgress?.(done, rows.length);
   }
   return doc;
+}
+
+/** "Century Linea status 7 December 2026.pdf" */
+export function statusPdfFileName(siteName: string, date = todayISO()): string {
+  const label = `${siteName} status ${prettyDateLong(date)}`;
+  return `${label
+    .replace(/[·•–—]/g, "-")
+    .replace(/[\\/:*?"<>|]+/g, "-")
+    .replace(/\s+/g, " ")
+    .trim()}.pdf`;
 }
 
 export async function buildFormPdf(
