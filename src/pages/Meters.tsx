@@ -22,16 +22,23 @@ import {
   sheetStatusBadge,
 } from "../components/SheetStatus";
 import {
-  METER_FIELD_TOTAL,
   flatSort,
   formatMeters,
   isRecordComplete,
+  meterFieldTotal,
   meterPhotoUrl,
   meterProgress,
   missingMeterFields,
   shareMeterPhoto,
   totalPiping,
 } from "../lib/meters";
+import {
+  flatPendingItems,
+  workScopeLabel,
+  workStateBadge,
+  workStateCounts,
+  workStateLabel,
+} from "../lib/work";
 import {
   buildFormPdf,
   buildMeterPhotoPdf,
@@ -55,11 +62,13 @@ function stamp(iso: string): string {
 
 function siteCompletion(flats: SiteFlat[], recordByFlat: Map<string, MeterRecord>): number {
   if (flats.length === 0) return 0;
+  const totalFields = flats.reduce((sum, f) => sum + meterFieldTotal(f.work_scope), 0);
+  if (totalFields === 0) return 0;
   const done = flats.reduce(
-    (sum, f) => sum + meterProgress(recordByFlat.get(f.id) ?? null).done,
+    (sum, f) => sum + meterProgress(recordByFlat.get(f.id) ?? null, f.work_scope).done,
     0,
   );
-  return Math.round((done / (flats.length * METER_FIELD_TOTAL)) * 100);
+  return Math.round((done / totalFields) * 100);
 }
 
 function progressTone(pct: number, hasRecord: boolean) {
@@ -172,7 +181,9 @@ export function MetersPage() {
         const name = loc?.name ?? "Site";
         const siteFlats = flatsBySite.get(id) ?? [];
         const started = siteFlats.filter((f) => recordByFlat.has(f.id)).length;
-        const done = siteFlats.filter((f) => isRecordComplete(recordByFlat.get(f.id) ?? null)).length;
+        const done = siteFlats.filter((f) =>
+          isRecordComplete(recordByFlat.get(f.id) ?? null, f.work_scope),
+        ).length;
         const pct = siteCompletion(siteFlats, recordByFlat);
         const tone = progressTone(pct, started > 0);
         return (
@@ -237,21 +248,24 @@ function SiteMeters({
     rows.some((r) => r.record?.sheet_status != null) ||
     /arvind\s*sporcia/i.test(siteName);
 
-  const doneRows = rows.filter((r) => isRecordComplete(r.record)) as {
+  const doneRows = rows.filter((r) => isRecordComplete(r.record, r.flat.work_scope)) as {
     flat: SiteFlat;
     record: MeterRecord;
   }[];
   const startedRows = rows.filter((r) => r.record).length;
   const needDetails = rows.length - doneRows.length;
   const drawingCount = rows.filter((r) => r.record?.isometric).length;
-  const overallPct = rows.length
-    ? Math.round(
-        (rows.reduce((sum, r) => sum + meterProgress(r.record).done, 0) /
-          (rows.length * METER_FIELD_TOTAL)) *
-          100,
-      )
-    : 0;
+  const overallPct = (() => {
+    const totalFields = rows.reduce((sum, r) => sum + meterFieldTotal(r.flat.work_scope), 0);
+    if (totalFields === 0) return 0;
+    const doneFields = rows.reduce(
+      (sum, r) => sum + meterProgress(r.record, r.flat.work_scope).done,
+      0,
+    );
+    return Math.round((doneFields / totalFields) * 100);
+  })();
   const overallTone = progressTone(overallPct, startedRows > 0);
+  const workCounts = workStateCounts(rows);
 
   const combined = async () => {
     if (rows.length === 0) return;
@@ -326,7 +340,16 @@ function SiteMeters({
             <p className="text-[10px] font-semibold uppercase tracking-wide text-brand-700">
               For GAIL upload
             </p>
-            <p className="font-semibold text-slate-900">{siteName}</p>
+            <div className="flex items-center gap-2">
+              <p className="font-semibold text-slate-900">{siteName}</p>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${connectionBadge(
+                  siteType,
+                )}`}
+              >
+                {connectionLabel(siteType)}
+              </span>
+            </div>
           </div>
           <div className="text-right">
             {legacySite ? (
@@ -359,6 +382,10 @@ function SiteMeters({
         </div>
         <p className="text-[11px] text-slate-500">
           {startedRows} started · {doneRows.length} complete · {rows.length} flats
+        </p>
+        <p className="text-[11px] text-slate-500">
+          {workCounts.meter_pending} meter + piping · {workCounts.conversion_pending} conversion
+          left · {workCounts.conversion_only_pending} conversion only · {workCounts.done} done
         </p>
         <p className="text-[11px] text-slate-500">
           {drawingCount} pipe drawing{drawingCount === 1 ? "" : "s"} · {rows.length - drawingCount} still to draw
@@ -401,7 +428,9 @@ function SiteMeters({
       ) : legacySite ? (
         <div className="space-y-4">
           {groups.map(([tower, list]) => {
-            const completeCount = list.filter((r) => isRecordComplete(r.record)).length;
+            const completeCount = list.filter((r) =>
+              isRecordComplete(r.record, r.flat.work_scope),
+            ).length;
             return (
               <div key={tower}>
                 <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
@@ -433,7 +462,9 @@ function SiteMeters({
       ) : groups.length <= 1 ? (
         <div className="space-y-4">
           {groups.map(([tower, list]) => {
-            const completeCount = list.filter((r) => isRecordComplete(r.record)).length;
+            const completeCount = list.filter((r) =>
+              isRecordComplete(r.record, r.flat.work_scope),
+            ).length;
             return (
               <div key={tower}>
                 <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
@@ -465,7 +496,9 @@ function SiteMeters({
       ) : (
         <div className="space-y-2">
           {groups.map(([tower, list]) => {
-            const completeCount = list.filter((r) => isRecordComplete(r.record)).length;
+            const completeCount = list.filter((r) =>
+              isRecordComplete(r.record, r.flat.work_scope),
+            ).length;
             const expanded = openTower === tower;
             const need = list.length - completeCount;
             return (
@@ -552,10 +585,12 @@ function OwnerRow({
   onEdit: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const progress = meterProgress(row.record);
+  const progress = meterProgress(row.record, row.flat.work_scope);
   const tone = progressTone(progress.pct, !!row.record);
   const sheetBadge = sheetStatusBadge(row.record?.sheet_status);
-  const missing = missingMeterFields(row.record);
+  const pendingItems = flatPendingItems(row.flat.work_scope, row.record);
+  const workLabel = workStateLabel(row.flat.work_scope, row.record);
+  const workBadge = workStateBadge(row.flat.work_scope, row.record);
   const meterNo = row.record?.meter_reading?.trim() || "—";
   const type = effectiveConnectionType(siteType, row.flat.connection_type);
   const showType = type !== "domestic" || !!row.flat.connection_type;
@@ -574,15 +609,22 @@ function OwnerRow({
                 {row.flat.consumer_name ?? "—"}
               </p>
               <p className="text-xs text-slate-400">BP {row.flat.bp_number ?? "—"}</p>
-              {showType ? (
+              <div className="mt-1 flex flex-wrap gap-1">
+                {showType ? (
+                  <span
+                    className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${connectionBadge(
+                      type,
+                    )}`}
+                  >
+                    {connectionLabel(type)}
+                  </span>
+                ) : null}
                 <span
-                  className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${connectionBadge(
-                    type,
-                  )}`}
+                  className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${workBadge}`}
                 >
-                  {connectionLabel(type)}
+                  {workLabel}
                 </span>
-              ) : null}
+              </div>
             </div>
             <div className="shrink-0 text-right">
               <span
@@ -607,18 +649,25 @@ function OwnerRow({
               <p className="text-xs text-slate-400">
                 BP {row.flat.bp_number ?? "—"} · Meter {meterNo}
               </p>
-              {showType ? (
+              <div className="mt-1 flex flex-wrap gap-1">
+                {showType ? (
+                  <span
+                    className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${connectionBadge(
+                      type,
+                    )}`}
+                  >
+                    {connectionLabel(type)}
+                  </span>
+                ) : null}
                 <span
-                  className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${connectionBadge(
-                    type,
-                  )}`}
+                  className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${workBadge}`}
                 >
-                  {connectionLabel(type)}
+                  {workLabel}
                 </span>
-              ) : null}
+              </div>
             </div>
             <div className="w-[44%] shrink-0 text-right">
-              {missing.length === 0 ? (
+              {pendingItems.length === 0 ? (
                 <p className="text-[11px] font-semibold text-emerald-700">
                   All details filled
                 </p>
@@ -630,7 +679,7 @@ function OwnerRow({
                     Missing
                   </p>
                   <p className="mt-0.5 text-left text-[10px] font-medium leading-snug text-amber-800">
-                    {missing.join(" · ")}
+                    {pendingItems.join(" · ")}
                   </p>
                 </>
               )}
@@ -921,17 +970,34 @@ function MeterViewer({
                   }
                 />
                 {rec.remarks ? <InfoRow label="Remarks" value={rec.remarks} /> : null}
+                <InfoRow
+                  label="Work scope"
+                  value={`${workScopeLabel(row.flat.work_scope)} · ${workStateLabel(
+                    row.flat.work_scope,
+                    rec,
+                  )}`}
+                />
               </div>
 
-              {!isRecordComplete(rec) ? (
+              {flatPendingItems(row.flat.work_scope, rec).length > 0 ? (
                 <div className="rounded-xl bg-amber-50 p-3">
-                  <p className="text-sm font-bold text-amber-800">Incomplete record</p>
-                  <p className="mt-0.5 text-xs font-medium text-amber-700">
-                    Pending: {missingMeterFields(rec).join(", ")}
+                  <p className="text-sm font-bold text-amber-800">
+                    {missingMeterFields(rec, row.flat.work_scope).length > 0
+                      ? "Incomplete record"
+                      : "Work sign-off pending"}
                   </p>
-                  <Button onClick={onEdit} className="mt-2 w-full text-xs">
-                    Complete missing details
-                  </Button>
+                  <p className="mt-0.5 text-xs font-medium text-amber-700">
+                    Pending: {flatPendingItems(row.flat.work_scope, rec).join(", ")}
+                  </p>
+                  {missingMeterFields(rec, row.flat.work_scope).length > 0 ? (
+                    <Button onClick={onEdit} className="mt-2 w-full text-xs">
+                      Complete missing details
+                    </Button>
+                  ) : (
+                    <p className="mt-2 text-[10px] text-amber-700">
+                      The supervisor confirms this from the Pending tab.
+                    </p>
+                  )}
                 </div>
               ) : null}
 
@@ -979,7 +1045,7 @@ function MeterViewer({
                 </button>
               </div>
 
-              {isRecordComplete(rec) ? (
+              {isRecordComplete(rec, row.flat.work_scope) ? (
                 <Button variant="secondary" onClick={onEdit} className="w-full text-xs">
                   Edit meter details
                 </Button>

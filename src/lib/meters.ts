@@ -1,5 +1,5 @@
 import { requireClient } from "./supabase";
-import type { MeterPhotoKind, MeterRecord, SiteFlat } from "./types";
+import type { MeterPhotoKind, MeterRecord, SiteFlat, WorkScope } from "./types";
 
 export const METER_BUCKET = "meter-photos";
 
@@ -100,48 +100,90 @@ export async function meterPhotoUrl(path: string | null, expiresIn = 3600): Prom
   return data.signedUrl;
 }
 
-/** True when every field GAIL needs is present. */
-export function isRecordComplete(rec: MeterRecord | null): boolean {
-  return missingMeterFields(rec).length === 0;
+/** True when every field the flat's scope needs is present. */
+export function isRecordComplete(
+  rec: MeterRecord | null,
+  scope: WorkScope = "full_lmc",
+): boolean {
+  return missingMeterFields(rec, scope).length === 0;
 }
 
-/** Human labels for whatever is still missing on a full or partial record. */
-export function missingMeterFields(rec: Partial<MeterRecord> | null): string[] {
+/**
+ * Human labels for whatever is still missing.
+ * Full LMC needs the complete set. Conversion-only already has the meter and
+ * piping, so it only needs the meter identity and the three upload files.
+ */
+export function missingMeterFields(
+  rec: Partial<MeterRecord> | null,
+  scope: WorkScope = "full_lmc",
+): string[] {
   if (!rec) return ["Not started"];
   const out: string[] = [];
   if (!rec.meter_reading?.trim()) out.push("Meter number");
   if (rec.initial_meter_reading == null) out.push("Initial reading");
-  if (!rec.meter_make?.trim()) out.push("Meter make");
-  if (!rec.meter_side) out.push("LHS/RHS");
-  if (rec.gi_pipe_length_m == null || rec.gi_pipe_length_m <= 0) out.push("GI piping");
-  if (rec.mlc_pipe_length_m == null || rec.mlc_pipe_length_m <= 0) out.push("MLC piping");
+  if (scope === "full_lmc") {
+    if (!rec.meter_make?.trim()) out.push("Meter make");
+    if (!rec.meter_side) out.push("LHS/RHS");
+    if (rec.gi_pipe_length_m == null || rec.gi_pipe_length_m <= 0) out.push("GI piping");
+    if (rec.mlc_pipe_length_m == null || rec.mlc_pipe_length_m <= 0) out.push("MLC piping");
+  }
   if (!rec.meter_photo_path) out.push("Meter photo");
   if (!rec.valve_photo_path) out.push("Stove photo");
   if (!rec.form_photo_path) out.push("GAIL form");
   return out;
 }
 
-/** Total required meter fields used for the per-flat completion indicator. */
+/** Required-field total for the flat's scope. */
 export const METER_FIELD_TOTAL = 9;
+export const CONVERSION_FIELD_TOTAL = 5;
 
-/** How much of the flat's meter record is filled: 0–9 fields and a percentage. */
-export function meterProgress(rec: MeterRecord | null): {
+export function meterFieldTotal(scope: WorkScope = "full_lmc"): number {
+  return scope === "conversion_only" ? CONVERSION_FIELD_TOTAL : METER_FIELD_TOTAL;
+}
+
+/** How much of the flat's paperwork is filled, for its scope. */
+export function meterProgress(
+  rec: MeterRecord | null,
+  scope: WorkScope = "full_lmc",
+): {
   done: number;
   total: number;
   pct: number;
   missing: string[];
 } {
+  const total = meterFieldTotal(scope);
   if (!rec) {
-    return { done: 0, total: METER_FIELD_TOTAL, pct: 0, missing: [] };
+    return { done: 0, total, pct: 0, missing: [] };
   }
-  const missing = missingMeterFields(rec);
-  const done = Math.max(0, METER_FIELD_TOTAL - missing.length);
+  const missing = missingMeterFields(rec, scope);
+  const done = Math.max(0, total - missing.length);
   return {
     done,
-    total: METER_FIELD_TOTAL,
-    pct: Math.round((done / METER_FIELD_TOTAL) * 100),
+    total,
+    pct: Math.round((done / total) * 100),
     missing,
   };
+}
+
+/** Full LMC: meter and piping are documented well enough to sign off. */
+export function meterPipingReady(rec: Partial<MeterRecord> | null): boolean {
+  if (!rec) return false;
+  return (
+    !!rec.meter_reading?.trim() &&
+    rec.initial_meter_reading != null &&
+    !!rec.meter_make?.trim() &&
+    !!rec.meter_side &&
+    rec.gi_pipe_length_m != null &&
+    rec.gi_pipe_length_m > 0 &&
+    rec.mlc_pipe_length_m != null &&
+    rec.mlc_pipe_length_m > 0 &&
+    !!rec.meter_photo_path
+  );
+}
+
+/** Conversion needs all three upload files: meter photo, stove photo, signed form. */
+export function conversionReady(rec: Partial<MeterRecord> | null): boolean {
+  return !!rec?.meter_photo_path && !!rec?.valve_photo_path && !!rec?.form_photo_path;
 }
 
 export function formatMeters(m: number | null): string {

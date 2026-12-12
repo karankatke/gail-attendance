@@ -2,10 +2,16 @@ import { useRef, useState } from "react";
 import { Button, Field, Modal, inputClass } from "./ui";
 import { DocumentScanner } from "./DocumentScanner";
 import { LengthInput } from "./LengthInput";
-import { saveMeterRecord } from "../lib/db";
+import { saveMeterRecord, setMeterCheckpoints } from "../lib/db";
 import { todayISO } from "../lib/dates";
-import { compressImage, missingMeterFields } from "../lib/meters";
-import { uploadMeterPhoto } from "../lib/meters";
+import {
+  compressImage,
+  conversionReady,
+  meterPipingReady,
+  missingMeterFields,
+  uploadMeterPhoto,
+} from "../lib/meters";
+import { workScopeHint, workScopeLabel, workStateBadge, workStateLabel } from "../lib/work";
 import type { MeterRecord, MeterSide, SiteFlat } from "../lib/types";
 
 type LocalPhoto = { blob: Blob; url: string };
@@ -39,7 +45,8 @@ export function PendingFix({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const missing = missingMeterFields(record);
+  const scope = flat.work_scope ?? "full_lmc";
+  const missing = missingMeterFields(record, scope);
 
   const [reading, setReading] = useState(record?.meter_reading ?? "");
   const [initialReading, setInitialReading] = useState(
@@ -65,6 +72,7 @@ export function PendingFix({
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState<MeterRecord | null>(record);
 
   const initialNum = parseNumber(initialReading);
 
@@ -79,19 +87,16 @@ export function PendingFix({
     (missing.includes("Stove photo") && !!valve) ||
     (missing.includes("GAIL form") && !!formScan);
 
-  const save = async () => {
-    if (saving) return;
-    if (!dirty) {
-      setError("Add at least one pending detail before saving.");
-      return;
-    }
+  /** Upload new files and save the record. Returns the saved row. */
+  const persistValues = async (): Promise<MeterRecord | null> => {
+    if (!dirty) return record;
     if (initialReading.trim() !== "" && initialNum == null) {
       setError("Initial meter reading must be a number.");
-      return;
+      return null;
     }
     if (giPipe === 0 || mlcPipe === 0) {
       setError("GI and MLC piping must be more than 0, or left blank until measured.");
-      return;
+      return null;
     }
 
     setSaving(true);
@@ -118,9 +123,9 @@ export function PendingFix({
         valve_photo_path: valvePath,
         form_photo_path: formPath,
       };
-      const complete = missingMeterFields(values).length === 0;
+      const complete = missingMeterFields(values, scope).length === 0;
 
-      await saveMeterRecord({
+      return await saveMeterRecord({
         site_flat_id: flat.id,
         location_id: flat.location_id,
         ...values,
@@ -130,15 +135,75 @@ export function PendingFix({
         created_by_profile_id: record?.created_by_profile_id ?? profileId,
         updated_by_profile_id: profileId,
       });
-
-      onSaved();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save the pending details.");
+      return null;
+    } finally {
       setSaving(false);
     }
   };
 
-  const stillAfter = missingMeterFields({
+  const save = async () => {
+    if (saving) return;
+    if (!dirty) {
+      setError("Add at least one pending detail before saving.");
+      return;
+    }
+    const row = await persistValues();
+    if (row) onSaved();
+  };
+
+  const markCheckpoint = async (kind: "meter" | "conversion") => {
+    if (saving) return;
+    const row = await persistValues();
+    if (!row) {
+      if (!dirty) setError("Add at least one pending detail before saving.");
+      return;
+    }
+    if (kind === "meter" && !meterPipingReady(row)) {
+      setError(
+        "Meter number, reading, make, side, GI/MLC lengths and the meter photo are needed first.",
+      );
+      return;
+    }
+    if (kind === "conversion" && !conversionReady(row)) {
+      setError("Meter photo, stove photo and the signed GAIL form are all needed first.");
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      const updated = await setMeterCheckpoints(row.id, {
+        ...(kind === "meter"
+          ? { meter_piping_done_at: new Date().toISOString() }
+          : { conversion_done_at: new Date().toISOString() }),
+        updated_by_profile_id: profileId,
+      });
+      setSaved(updated);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not save the sign-off.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const stillAfter = missingMeterFields(
+    {
+      meter_reading: reading.trim() || null,
+      initial_meter_reading: initialNum,
+      meter_make: make.trim() || null,
+      meter_side: side,
+      gi_pipe_length_m: giPipe,
+      mlc_pipe_length_m: mlcPipe,
+      meter_photo_path: meter ? "set" : record?.meter_photo_path ?? null,
+      valve_photo_path: valve ? "set" : record?.valve_photo_path ?? null,
+      form_photo_path: formScan ? "set" : record?.form_photo_path ?? null,
+    },
+    scope,
+  );
+
+  const current: Partial<MeterRecord> = {
+    ...(record ?? {}),
     meter_reading: reading.trim() || null,
     initial_meter_reading: initialNum,
     meter_make: make.trim() || null,
@@ -148,7 +213,9 @@ export function PendingFix({
     meter_photo_path: meter ? "set" : record?.meter_photo_path ?? null,
     valve_photo_path: valve ? "set" : record?.valve_photo_path ?? null,
     form_photo_path: formScan ? "set" : record?.form_photo_path ?? null,
-  });
+  };
+  const meterReady = meterPipingReady(current);
+  const convReady = conversionReady(current);
 
   return (
     <Modal title={`Flat ${flat.flat_number} · pending`} onClose={onClose} wide>
@@ -160,9 +227,81 @@ export function PendingFix({
           <p className="mt-0.5 text-xs text-slate-500">
             {flat.consumer_name ?? "—"} · BP {flat.bp_number ?? "—"}
           </p>
-          <p className="mt-1.5 text-xs font-medium text-amber-700">
-            {missing.length} item{missing.length === 1 ? "" : "s"} still to add
+          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+            <span
+              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${workStateBadge(
+                scope,
+                saved,
+              )}`}
+            >
+              {workStateLabel(scope, saved)}
+            </span>
+            <span className="text-[10px] font-semibold text-slate-500">
+              {workScopeLabel(scope)}
+            </span>
+          </div>
+          <p className="mt-1 text-[11px] text-slate-500">{workScopeHint(scope)}</p>
+          <p className="mt-1 text-xs font-medium text-amber-700">
+            {stillAfter.length} document item{stillAfter.length === 1 ? "" : "s"} still to add
           </p>
+        </div>
+
+        <div className="space-y-2 rounded-2xl border border-slate-200 p-3">
+          <p className="text-xs font-semibold text-slate-700">Work sign-off</p>
+          {scope === "conversion_only" ? (
+            <p className="rounded-lg bg-slate-50 p-2 text-[11px] text-slate-500">
+              Meter and piping are already installed — no meter sign-off is needed here.
+            </p>
+          ) : saved?.meter_piping_done_at ? (
+            <p className="rounded-lg bg-emerald-50 p-2 text-[11px] font-medium text-emerald-700">
+              Meter &amp; piping confirmed ·{" "}
+              {new Date(saved.meter_piping_done_at).toLocaleDateString("en-IN", {
+                day: "2-digit",
+                month: "short",
+              })}
+            </p>
+          ) : (
+            <>
+              <Button
+                variant="secondary"
+                onClick={() => void markCheckpoint("meter")}
+                disabled={saving || !meterReady}
+                className="w-full text-xs"
+              >
+                Mark meter &amp; piping finished
+              </Button>
+              <p className="text-[10px] text-slate-400">
+                {meterReady
+                  ? "Tap when the GI/MLC piping and meter fixing are physically finished."
+                  : "Fill the meter/piping details first."}
+              </p>
+            </>
+          )}
+
+          {saved?.conversion_done_at ? (
+            <p className="rounded-lg bg-emerald-50 p-2 text-[11px] font-medium text-emerald-700">
+              Conversion confirmed ·{" "}
+              {new Date(saved.conversion_done_at).toLocaleDateString("en-IN", {
+                day: "2-digit",
+                month: "short",
+              })}
+            </p>
+          ) : (
+            <>
+              <Button
+                onClick={() => void markCheckpoint("conversion")}
+                disabled={saving || !convReady}
+                className="w-full text-xs"
+              >
+                Mark conversion finished
+              </Button>
+              <p className="text-[10px] text-slate-400">
+                {convReady
+                  ? "Needs meter photo, stove photo and the signed GAIL form."
+                  : "All three files — meter photo, stove photo and GAIL form — are needed first."}
+              </p>
+            </>
+          )}
         </div>
 
         {missing.includes("Meter number") ? (
@@ -325,6 +464,12 @@ export function PendingFix({
         <Button onClick={() => void save()} disabled={saving || !dirty} className="w-full py-3.5">
           {saving ? "Saving…" : "Save pending details"}
         </Button>
+
+        {saved && saved !== record ? (
+          <Button variant="secondary" onClick={onSaved} className="w-full py-3">
+            Done
+          </Button>
+        ) : null}
       </div>
 
       {scanOpen ? (

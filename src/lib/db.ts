@@ -14,6 +14,7 @@ import type {
   PublicRole,
   PublicWorker,
   SiteFlat,
+  WorkScope,
 } from "./types";
 
 export interface AttendanceInput {
@@ -257,6 +258,8 @@ export async function saveMeterRecord(input: {
   locked_by_profile_id?: string | null;
   locked_at?: string | null;
   edit_history?: MeterEdit[];
+  meter_piping_done_at?: string | null;
+  conversion_done_at?: string | null;
 }): Promise<MeterRecord | null> {
   const client = requireClient();
   const payload: Record<string, unknown> = { ...input };
@@ -340,6 +343,36 @@ export async function setMeterLock(
   return data as MeterRecord;
 }
 
+/** Record or clear the physical work sign-offs without touching the paperwork. */
+export async function setMeterCheckpoints(
+  recordId: string,
+  patch: {
+    meter_piping_done_at?: string | null;
+    conversion_done_at?: string | null;
+    updated_by_profile_id?: string;
+  },
+): Promise<MeterRecord> {
+  const client = requireClient();
+  const { data, error } = await client
+    .from("meter_records")
+    .update(patch)
+    .eq("id", recordId)
+    .select("*")
+    .single();
+  if (error) throw error;
+  return data as MeterRecord;
+}
+
+/** Supervisors/owners tag a flat's scope, including imported flats. */
+export async function setFlatWorkScope(flatId: string, scope: WorkScope): Promise<void> {
+  const client = requireClient();
+  const { error } = await client.rpc("set_flat_work_scope", {
+    p_flat_id: flatId,
+    p_scope: scope,
+  });
+  if (error) throw error;
+}
+
 /** Supervisor adds a flat that isn't in the imported list. */
 export async function addSiteFlat(input: {
   location_id: string;
@@ -350,6 +383,7 @@ export async function addSiteFlat(input: {
   bp_number: string | null;
   consumer_name?: string | null;
   connection_type?: ConnectionType | null;
+  work_scope?: WorkScope;
   created_by_profile_id: string;
 }): Promise<SiteFlat | null> {
   const client = requireClient();
@@ -372,6 +406,7 @@ export async function updateSiteFlat(
     bp_number: string | null;
     consumer_name: string | null;
     connection_type?: ConnectionType | null;
+    work_scope?: WorkScope;
   },
 ): Promise<void> {
   const client = requireClient();

@@ -8,7 +8,14 @@ import {
   connectionLabel,
   effectiveConnectionType,
 } from "../lib/connection";
-import { flatSort, isRecordComplete, meterProgress, missingMeterFields } from "../lib/meters";
+import { flatSort, isRecordComplete, meterProgress } from "../lib/meters";
+import {
+  flatPendingItems,
+  workState,
+  workStateBadge,
+  workStateCounts,
+  workStateLabel,
+} from "../lib/work";
 import type { ConnectionType, MeterRecord, Profile, SiteFlat, WorkLocation } from "../lib/types";
 
 type PendingRow = { flat: SiteFlat; record: MeterRecord };
@@ -57,7 +64,13 @@ export function PendingPage() {
       const record = recordByFlat.get(flat.id);
       if (!record) continue;
       if (record.sheet_status) continue;
-      if (isRecordComplete(record)) continue;
+      // Drop a flat only when both the paperwork and the physical work are done.
+      if (
+        isRecordComplete(record, flat.work_scope) &&
+        workState(flat.work_scope, record) === "done"
+      ) {
+        continue;
+      }
       out.push({ flat, record });
     }
     return out.sort((a, b) => flatSort(a.flat, b.flat));
@@ -138,12 +151,14 @@ export function PendingPage() {
   const missingTally = useMemo(() => {
     const m = new Map<string, number>();
     for (const row of rows) {
-      for (const label of missingMeterFields(row.record)) {
+      for (const label of flatPendingItems(row.flat.work_scope, row.record)) {
         m.set(label, (m.get(label) ?? 0) + 1);
       }
     }
     return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   }, [rows]);
+
+  const workCounts = useMemo(() => workStateCounts(rows), [rows]);
 
   const siteFlats = siteId ? flatsBySite.get(siteId) ?? 0 : 0;
   const notStarted = Math.max(0, siteFlats - (startedBySite.get(siteId) ?? 0));
@@ -242,6 +257,10 @@ export function PendingPage() {
               {startedBySite.get(siteId) ?? 0} started · {notStarted} not started ·{" "}
               {siteFlats} flats
             </p>
+            <p className="text-[11px] text-slate-500">
+              {workCounts.meter_pending} meter + piping · {workCounts.conversion_pending}{" "}
+              conversion left · {workCounts.conversion_only_pending} conversion only
+            </p>
           </Card>
 
           {rows.length >= 8 ? (
@@ -304,9 +323,11 @@ function PendingCard({
   profileNames: Map<string, string>;
   onOpen: () => void;
 }) {
-  const missing = missingMeterFields(row.record);
-  const progress = meterProgress(row.record);
+  const pendingItems = flatPendingItems(row.flat.work_scope, row.record);
+  const progress = meterProgress(row.record, row.flat.work_scope);
   const age = ageLabel(row.record.updated_at);
+  const workLabel = workStateLabel(row.flat.work_scope, row.record);
+  const workBadge = workStateBadge(row.flat.work_scope, row.record);
   const byId = row.record.updated_by_profile_id ?? row.record.created_by_profile_id;
   const by = byId ? profileNames.get(byId) : null;
   const type = effectiveConnectionType(siteType, row.flat.connection_type);
@@ -323,15 +344,22 @@ function PendingCard({
               BP {row.flat.bp_number ?? "—"}
               {row.flat.tower ? ` · ${row.flat.tower}` : ""}
             </p>
-            {showType ? (
+            <div className="mt-1 flex flex-wrap gap-1">
+              {showType ? (
+                <span
+                  className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${connectionBadge(
+                    type,
+                  )}`}
+                >
+                  {connectionLabel(type)}
+                </span>
+              ) : null}
               <span
-                className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${connectionBadge(
-                  type,
-                )}`}
+                className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${workBadge}`}
               >
-                {connectionLabel(type)}
+                {workLabel}
               </span>
-            ) : null}
+            </div>
           </div>
           <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-700">
             {progress.done}/{progress.total}
@@ -339,7 +367,7 @@ function PendingCard({
         </div>
 
         <div className="mt-2 flex flex-wrap gap-1">
-          {missing.map((m) => (
+          {pendingItems.map((m) => (
             <span
               key={m}
               className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800"

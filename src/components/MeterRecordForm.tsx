@@ -464,8 +464,8 @@ export function MeterRecordForm({
   };
 
   if (saved) {
-    const savedComplete = isRecordComplete(saved);
-    const savedMissing = missingMeterFields(saved);
+    const savedComplete = isRecordComplete(saved, flat.work_scope);
+    const savedMissing = missingMeterFields(saved, flat.work_scope);
     return (
       <Modal title={`Flat ${flat.flat_number}`} onClose={onSaved}>
         <div className="space-y-4">
@@ -595,17 +595,20 @@ export function MeterRecordForm({
     );
   }
 
-  const draftMissing = missingMeterFields({
-    meter_reading: reading.trim() || null,
-    initial_meter_reading: initialReading.trim() === "" ? null : Number(initialReading),
-    meter_make: make.trim() || null,
-    meter_side: side,
-    gi_pipe_length_m: giPipe,
-    mlc_pipe_length_m: mlcPipe,
-    meter_photo_path: hasMeter ? "set" : null,
-    valve_photo_path: hasValve ? "set" : null,
-    form_photo_path: hasForm ? "set" : null,
-  });
+  const draftMissing = missingMeterFields(
+    {
+      meter_reading: reading.trim() || null,
+      initial_meter_reading: initialReading.trim() === "" ? null : Number(initialReading),
+      meter_make: make.trim() || null,
+      meter_side: side,
+      gi_pipe_length_m: giPipe,
+      mlc_pipe_length_m: mlcPipe,
+      meter_photo_path: hasMeter ? "set" : null,
+      valve_photo_path: hasValve ? "set" : null,
+      form_photo_path: hasForm ? "set" : null,
+    },
+    flat.work_scope,
+  );
   const uploadRecord = currentRecord ?? record;
 
   return (

@@ -6,7 +6,7 @@ import { IsometricEditor } from "./IsometricEditor";
 import { IsometricPreview } from "./IsometricPreview";
 import { MeterHistory } from "./MeterHistory";
 import { useAuth } from "../context/AuthContext";
-import { removeRow, saveMeterRecord, setMeterLock } from "../lib/db";
+import { removeRow, saveMeterRecord, setFlatWorkScope, setMeterCheckpoints, setMeterLock } from "../lib/db";
 import { todayISO } from "../lib/dates";
 import { giTotal, mlcTotal, normaliseDrawing } from "../lib/isometric";
 import {
@@ -18,12 +18,15 @@ import {
 } from "../lib/meterHistory";
 import {
   compressImage,
+  conversionReady,
   meterPhotoUrl,
+  meterPipingReady,
   missingMeterFields,
   uploadMeterPhoto,
 } from "../lib/meters";
 import { useBackLayer } from "../lib/back";
-import type { MeterRecord, MeterSide, SiteFlat } from "../lib/types";
+import { workScopeHint, workScopeLabel, workStateBadge, workStateLabel, WORK_SCOPES } from "../lib/work";
+import type { MeterRecord, MeterSide, SiteFlat, WorkScope } from "../lib/types";
 
 type LocalPhoto = { blob: Blob; url: string };
 type Removed = { meter: boolean; valve: boolean; form: boolean };
@@ -41,15 +44,31 @@ const STEPS = [
 
 const MAKES = ["Greco Gas Meter", "Itron", "Elster"];
 
-function firstIncomplete(rec: MeterRecord | null): number {
-  if (rec?.locked_at) return 7;
+/** Full LMC visits every step; conversion-only skips make/side and piping. */
+const FLOW_FULL = [0, 1, 2, 3, 4, 5, 6, 7];
+const FLOW_CONVERSION = [0, 3, 4, 5, 6, 7];
+const LAST_STEP = 7;
+
+function firstIncomplete(rec: MeterRecord | null, scope: SiteFlat["work_scope"]): number {
+  if (rec?.locked_at) return LAST_STEP;
   if (!rec || !rec.meter_reading?.trim() || rec.initial_meter_reading == null) return 0;
-  if (!rec.meter_make?.trim() || !rec.meter_side) return 1;
-  if (rec.gi_pipe_length_m == null || rec.mlc_pipe_length_m == null) return 2;
+  if (scope === "full_lmc") {
+    if (!rec.meter_make?.trim() || !rec.meter_side) return 1;
+    if (
+      rec.gi_pipe_length_m == null ||
+      rec.gi_pipe_length_m <= 0 ||
+      rec.mlc_pipe_length_m == null ||
+      rec.mlc_pipe_length_m <= 0
+    ) {
+      return 2;
+    }
+  }
   if (!rec.meter_photo_path) return 3;
   if (!rec.valve_photo_path) return 4;
   if (!rec.form_photo_path) return 5;
-  return 7;
+  const needsMeterSign = scope === "full_lmc" && !rec.meter_piping_done_at;
+  if (needsMeterSign || !rec.conversion_done_at) return 6;
+  return LAST_STEP;
 }
 
 function parseNumber(value: string): number | null {
@@ -75,7 +94,16 @@ export function SupervisorMeterWizard({
   onSaved: () => void;
 }) {
   const [savedRecord, setSavedRecord] = useState<MeterRecord | null>(record);
-  const [step, setStep] = useState(() => firstIncomplete(record));
+  const [scope, setScope] = useState<WorkScope>(flat.work_scope ?? "full_lmc");
+  const [scopeOpen, setScopeOpen] = useState(false);
+  const flow = scope === "conversion_only" ? FLOW_CONVERSION : FLOW_FULL;
+  const [pos, setPos] = useState(() => {
+    const first = firstIncomplete(record, scope);
+    const index = flow.indexOf(first);
+    return index >= 0 ? index : Math.max(0, flow.length - 1);
+  });
+  const step = flow[pos];
+  const last = pos === flow.length - 1;
   const [reading, setReading] = useState(record?.meter_reading ?? "");
   const [initialReading, setInitialReading] = useState(
     record?.initial_meter_reading != null ? String(record.initial_meter_reading) : "",
@@ -169,7 +197,22 @@ export function SupervisorMeterWizard({
     !!formScan ||
     !!savedRecord;
 
-  const missing = missingMeterFields({
+  const missing = missingMeterFields(
+    {
+      meter_reading: reading.trim() || null,
+      initial_meter_reading: initialNum,
+      meter_make: make.trim() || null,
+      meter_side: side,
+      gi_pipe_length_m: giPipe,
+      mlc_pipe_length_m: mlcPipe,
+      meter_photo_path: hasMeter ? "set" : null,
+      valve_photo_path: hasValve ? "set" : null,
+      form_photo_path: hasForm ? "set" : null,
+    },
+    scope,
+  );
+  const complete = missing.length === 0;
+  const currentPartial: Partial<MeterRecord> = {
     meter_reading: reading.trim() || null,
     initial_meter_reading: initialNum,
     meter_make: make.trim() || null,
@@ -179,8 +222,13 @@ export function SupervisorMeterWizard({
     meter_photo_path: hasMeter ? "set" : null,
     valve_photo_path: hasValve ? "set" : null,
     form_photo_path: hasForm ? "set" : null,
-  });
-  const complete = missing.length === 0;
+  };
+  const meterReady = meterPipingReady(currentPartial);
+  const convReady = conversionReady(currentPartial);
+  const readyToLock =
+    complete &&
+    (scope !== "full_lmc" || !!savedRecord?.meter_piping_done_at) &&
+    !!savedRecord?.conversion_done_at;
 
   const scrollTop = () => {
     mainRef.current?.scrollTo({ top: 0, behavior: "smooth" });
@@ -244,17 +292,20 @@ export function SupervisorMeterWizard({
           : savedRecord?.form_photo_path ?? null;
 
       const isComplete =
-        reading.trim() !== "" &&
-        initialNum != null &&
-        make.trim() !== "" &&
-        side != null &&
-        giPipe != null &&
-        giPipe > 0 &&
-        mlcPipe != null &&
-        mlcPipe > 0 &&
-        !!meterPath &&
-        !!valvePath &&
-        !!formPath;
+        missingMeterFields(
+          {
+            meter_reading: reading.trim() || null,
+            initial_meter_reading: initialNum,
+            meter_make: make.trim() || null,
+            meter_side: side,
+            gi_pipe_length_m: giPipe,
+            mlc_pipe_length_m: mlcPipe,
+            meter_photo_path: meterPath,
+            valve_photo_path: valvePath,
+            form_photo_path: formPath,
+          },
+          scope,
+        ).length === 0;
 
       const before = savedRecord ?? record;
       const nextValues: Partial<MeterRecord> = {
@@ -374,6 +425,14 @@ export function SupervisorMeterWizard({
     }
     const res = await persist();
     if (!res.ok || !res.row) return;
+    if (scope === "full_lmc" && !res.row.meter_piping_done_at) {
+      setError("Mark meter & piping finished before locking.");
+      return;
+    }
+    if (!res.row.conversion_done_at) {
+      setError("Mark conversion finished before locking.");
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -428,10 +487,86 @@ export function SupervisorMeterWizard({
     };
   }, []);
 
+  const markMeterPiping = async () => {
+    if (saving || locked) return;
+    const res = await persist();
+    if (!res.ok || !res.row) return;
+    if (!meterPipingReady(res.row)) {
+      setError(
+        "Meter number, reading, make, side, GI/MLC lengths and the meter photo are needed first.",
+      );
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      const updated = await setMeterCheckpoints(res.row.id, {
+        meter_piping_done_at: new Date().toISOString(),
+        updated_by_profile_id: profileId,
+      });
+      setSavedRecord(updated);
+      setSaveState("saved");
+      window.setTimeout(() => setSaveState("idle"), 2500);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not save the sign-off.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const markConversion = async () => {
+    if (saving || locked) return;
+    const res = await persist();
+    if (!res.ok || !res.row) return;
+    if (!conversionReady(res.row)) {
+      setError("Meter photo, stove photo and the signed GAIL form are all needed first.");
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      const updated = await setMeterCheckpoints(res.row.id, {
+        conversion_done_at: new Date().toISOString(),
+        updated_by_profile_id: profileId,
+      });
+      setSavedRecord(updated);
+      setSaveState("saved");
+      window.setTimeout(() => setSaveState("idle"), 2500);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not save the sign-off.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const changeScope = async (next: WorkScope) => {
+    if (saving) return;
+    if (next === scope) {
+      setScopeOpen(false);
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      await setFlatWorkScope(flat.id, next);
+      setScope(next);
+      const nextFlow = next === "conversion_only" ? FLOW_CONVERSION : FLOW_FULL;
+      const first = firstIncomplete(savedRecord ?? record, next);
+      const index = nextFlow.indexOf(first);
+      setPos(index >= 0 ? index : 0);
+      setScopeOpen(false);
+      scrollTop();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not change the work scope.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const next = async () => {
     if (saving) return;
-    if (locked && step < STEPS.length - 1) {
-      setStep((s) => Math.min(STEPS.length - 1, s + 1));
+    if (locked && !last) {
+      setPos((p) => Math.min(flow.length - 1, p + 1));
       scrollTop();
       return;
     }
@@ -441,7 +576,7 @@ export function SupervisorMeterWizard({
       return;
     }
     setError(null);
-    if (step === STEPS.length - 1) {
+    if (last) {
       if (locked) {
         await unlockRecord();
         return;
@@ -458,20 +593,24 @@ export function SupervisorMeterWizard({
       await lockRecord();
       return;
     }
+    if (step === 6 && complete && !readyToLock) {
+      setError("Confirm the work sign-offs below before continuing.");
+      return;
+    }
     const res = await persist();
     if (!res.ok) return;
-    setStep((s) => Math.min(STEPS.length - 1, s + 1));
+    setPos((p) => Math.min(flow.length - 1, p + 1));
     scrollTop();
   };
 
   const goBack = async () => {
     if (saving) return;
     if (locked) {
-      if (step === 0) {
+      if (pos === 0) {
         onClose();
         return;
       }
-      setStep((s) => Math.max(0, s - 1));
+      setPos((p) => Math.max(0, p - 1));
       scrollTop();
       return;
     }
@@ -479,11 +618,11 @@ export function SupervisorMeterWizard({
       const res = await persist();
       if (!res.ok) return;
     }
-    if (step === 0) {
+    if (pos === 0) {
       onClose();
       return;
     }
-    setStep((s) => Math.max(0, s - 1));
+    setPos((p) => Math.max(0, p - 1));
     scrollTop();
   };
 
@@ -518,7 +657,8 @@ export function SupervisorMeterWizard({
   });
 
   const editStep = (n: number) => {
-    setStep(n);
+    const index = flow.indexOf(n);
+    if (index >= 0) setPos(index);
     scrollTop();
   };
 
@@ -538,7 +678,9 @@ export function SupervisorMeterWizard({
               <p className="truncate text-sm font-bold text-slate-900">
                 Flat {flat.flat_number}
               </p>
-              <p className="truncate text-[11px] text-slate-400">{siteName}</p>
+              <p className="truncate text-[11px] text-slate-400">
+                {siteName} · {workScopeLabel(scope)}
+              </p>
             </div>
             <button
               onClick={() => void exit()}
@@ -550,12 +692,12 @@ export function SupervisorMeterWizard({
           </div>
           <div className="mt-2 flex items-center gap-2">
             <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-              Step {step + 1} of {STEPS.length}
+              Step {pos + 1} of {flow.length}
             </span>
             <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
               <div
                 className="h-full rounded-full bg-brand-600 transition-all"
-                style={{ width: `${((step + 1) / STEPS.length) * 100}%` }}
+                style={{ width: `${((pos + 1) / flow.length) * 100}%` }}
               />
             </div>
           </div>
@@ -574,7 +716,7 @@ export function SupervisorMeterWizard({
             <div className="rounded-xl bg-amber-50 p-3 text-xs font-medium text-amber-800">
               Locked by {lockedByName}
               {lockedAtLabel ? ` on ${lockedAtLabel}` : ""}.{" "}
-              {step === STEPS.length - 1
+              {last
                 ? "Use Unlock to edit below to make changes."
                 : "Open the Lock step to unlock it for editing."}
             </div>
@@ -583,6 +725,45 @@ export function SupervisorMeterWizard({
           <fieldset disabled={locked} className="contents">
           {step === 0 ? (
             <>
+              <div
+                className={`rounded-2xl p-3 ${
+                  scope === "conversion_only" ? "bg-sky-50" : "bg-brand-50"
+                }`}
+              >
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <p
+                    className={`text-sm font-bold ${
+                      scope === "conversion_only" ? "text-sky-900" : "text-brand-900"
+                    }`}
+                  >
+                    {workScopeLabel(scope)}
+                  </p>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${workStateBadge(
+                      scope,
+                      savedRecord,
+                    )}`}
+                  >
+                    {workStateLabel(scope, savedRecord)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setScopeOpen(true)}
+                    className={`ml-auto text-[10px] font-semibold underline ${
+                      scope === "conversion_only" ? "text-sky-800" : "text-brand-800"
+                    }`}
+                  >
+                    Change
+                  </button>
+                </div>
+                <p
+                  className={`mt-1 text-[11px] leading-relaxed ${
+                    scope === "conversion_only" ? "text-sky-800" : "text-brand-800/80"
+                  }`}
+                >
+                  {workScopeHint(scope)}
+                </p>
+              </div>
               <BigField label="Meter number" hint="Exactly as printed on the meter.">
                 <input
                   value={reading}
@@ -735,30 +916,63 @@ export function SupervisorMeterWizard({
           ) : null}
 
           {step === 3 ? (
-            <PhotoStep
-              label="Meter photo"
-              hint="Make sure the meter number and make are clearly readable."
-              preview={meterPreview}
-              removeLabel={
-                meter
-                  ? remoteMeter
-                    ? "Cancel new photo"
-                    : "Remove photo"
-                  : "Remove saved photo"
-              }
-              onPick={(p) => {
-                setMeter(p);
-                setRemoved((r) => ({ ...r, meter: false }));
-              }}
-              onRemove={() => {
-                if (meter) {
-                  setMeter(null);
-                  return;
+            <>
+              <PhotoStep
+                label="Meter photo"
+                hint="Make sure the meter number and make are clearly readable."
+                preview={meterPreview}
+                removeLabel={
+                  meter
+                    ? remoteMeter
+                      ? "Cancel new photo"
+                      : "Remove photo"
+                    : "Remove saved photo"
                 }
-                setRemoteMeter(null);
-                setRemoved((r) => ({ ...r, meter: true }));
-              }}
-            />
+                onPick={(p) => {
+                  setMeter(p);
+                  setRemoved((r) => ({ ...r, meter: false }));
+                }}
+                onRemove={() => {
+                  if (meter) {
+                    setMeter(null);
+                    return;
+                  }
+                  setRemoteMeter(null);
+                  setRemoved((r) => ({ ...r, meter: true }));
+                }}
+              />
+              {scope === "full_lmc" ? (
+                savedRecord?.meter_piping_done_at ? (
+                  <div className="rounded-xl bg-emerald-50 p-3 text-xs font-medium text-emerald-800">
+                    Meter &amp; piping confirmed. Conversion is the only work left on this flat.
+                  </div>
+                ) : (
+                  <div className="space-y-2 rounded-2xl border-2 border-brand-200 bg-brand-50/60 p-3">
+                    <div>
+                      <p className="text-sm font-bold text-brand-900">Meter &amp; piping finished?</p>
+                      <p className="mt-0.5 text-[11px] text-brand-800/80">
+                        Tap once the GI/MLC piping and meter fixing are physically done. This moves
+                        the flat to “meter fixed · conversion left”.
+                      </p>
+                    </div>
+                    <Button
+                      variant="secondary"
+                      onClick={() => void markMeterPiping()}
+                      disabled={saving || !meterReady}
+                      className="w-full py-3 text-sm"
+                    >
+                      Mark meter &amp; piping finished
+                    </Button>
+                    {!meterReady ? (
+                      <p className="text-[10px] text-brand-800/70">
+                        Meter number, reading, make, side, GI/MLC lengths and the meter photo are
+                        needed first.
+                      </p>
+                    ) : null}
+                  </div>
+                )
+              ) : null}
+            </>
           ) : null}
 
           {step === 4 ? (
@@ -846,7 +1060,11 @@ export function SupervisorMeterWizard({
                     complete ? "text-emerald-800" : "text-amber-800"
                   }`}
                 >
-                  {complete ? "All details complete" : "Incomplete record"}
+                  {complete
+                    ? readyToLock
+                      ? "All details complete"
+                      : "Details complete — sign-offs pending"
+                    : "Incomplete record"}
                 </p>
                 <p
                   className={`mt-0.5 text-xs ${
@@ -854,7 +1072,9 @@ export function SupervisorMeterWizard({
                   }`}
                 >
                   {complete
-                    ? "Everything GAIL needs is recorded."
+                    ? readyToLock
+                      ? "Everything GAIL needs is recorded."
+                      : "Confirm the work sign-offs below."
                     : `Still pending: ${missing.join(", ")}`}
                 </p>
               </div>
@@ -865,29 +1085,33 @@ export function SupervisorMeterWizard({
                   value={`${reading.trim() || "—"} · initial ${initialReading.trim() || "—"}`}
                   onEdit={() => editStep(0)}
                 />
-                <ReviewRow
-                  label="Make & side"
-                  value={`${make.trim() || "—"} · ${side ?? "—"}`}
-                  onEdit={() => editStep(1)}
-                />
-                <ReviewRow
-                  label="Piping"
-                  value={`GI ${giPipe != null ? `${giPipe.toFixed(2)} m` : "—"} + MLC ${
-                    mlcPipe != null ? `${mlcPipe.toFixed(2)} m` : "—"
-                  } = ${totalPiping != null ? `${totalPiping.toFixed(2)} m` : "—"}`}
-                  onEdit={() => editStep(2)}
-                />
-                <ReviewRow
-                  label="Pipe drawing"
-                  value={
-                    savedRecord?.isometric
-                      ? `GI ${giTotal(normaliseDrawing(savedRecord.isometric)).toFixed(2)} m · MLC ${
-                          mlcTotal(normaliseDrawing(savedRecord.isometric)).toFixed(2)
-                        } m`
-                      : "Not drawn"
-                  }
-                  onEdit={() => editStep(2)}
-                />
+                {scope === "full_lmc" ? (
+                  <>
+                    <ReviewRow
+                      label="Make & side"
+                      value={`${make.trim() || "—"} · ${side ?? "—"}`}
+                      onEdit={() => editStep(1)}
+                    />
+                    <ReviewRow
+                      label="Piping"
+                      value={`GI ${giPipe != null ? `${giPipe.toFixed(2)} m` : "—"} + MLC ${
+                        mlcPipe != null ? `${mlcPipe.toFixed(2)} m` : "—"
+                      } = ${totalPiping != null ? `${totalPiping.toFixed(2)} m` : "—"}`}
+                      onEdit={() => editStep(2)}
+                    />
+                    <ReviewRow
+                      label="Pipe drawing"
+                      value={
+                        savedRecord?.isometric
+                          ? `GI ${giTotal(normaliseDrawing(savedRecord.isometric)).toFixed(2)} m · MLC ${
+                              mlcTotal(normaliseDrawing(savedRecord.isometric)).toFixed(2)
+                            } m`
+                          : "Not drawn"
+                      }
+                      onEdit={() => editStep(2)}
+                    />
+                  </>
+                ) : null}
                 <ReviewRow
                   label="Meter photo"
                   value={hasMeter ? "Added" : "Pending"}
@@ -903,6 +1127,56 @@ export function SupervisorMeterWizard({
                   value={hasForm ? "Added" : "Pending"}
                   onEdit={() => editStep(5)}
                 />
+              </div>
+
+              <div className="space-y-2 rounded-2xl border border-slate-200 p-3">
+                <p className="text-xs font-semibold text-slate-700">Work sign-off</p>
+                {scope === "conversion_only" ? (
+                  <p className="rounded-lg bg-slate-50 p-2 text-[11px] text-slate-500">
+                    Meter and piping are already installed — no meter sign-off is needed.
+                  </p>
+                ) : savedRecord?.meter_piping_done_at ? (
+                  <p className="rounded-lg bg-emerald-50 p-2 text-[11px] font-medium text-emerald-700">
+                    Meter &amp; piping confirmed
+                  </p>
+                ) : (
+                  <>
+                    <Button
+                      variant="secondary"
+                      onClick={() => void markMeterPiping()}
+                      disabled={saving || !meterReady}
+                      className="w-full text-xs"
+                    >
+                      Mark meter &amp; piping finished
+                    </Button>
+                    <p className="text-[10px] text-slate-400">
+                      {meterReady
+                        ? "Tap once the GI/MLC piping and meter fixing are physically finished."
+                        : "Fill the meter/piping details first."}
+                    </p>
+                  </>
+                )}
+
+                {savedRecord?.conversion_done_at ? (
+                  <p className="rounded-lg bg-emerald-50 p-2 text-[11px] font-medium text-emerald-700">
+                    Conversion confirmed
+                  </p>
+                ) : (
+                  <>
+                    <Button
+                      onClick={() => void markConversion()}
+                      disabled={saving || !convReady}
+                      className="w-full text-xs"
+                    >
+                      Mark conversion finished
+                    </Button>
+                    <p className="text-[10px] text-slate-400">
+                      {convReady
+                        ? "Meter photo, stove photo and the signed GAIL form are all present."
+                        : "Meter photo, stove photo and the signed GAIL form are needed first."}
+                    </p>
+                  </>
+                )}
               </div>
 
               <BigField label="Remarks (optional)">
@@ -969,12 +1243,27 @@ export function SupervisorMeterWizard({
                     until someone unlocks it.
                   </p>
                 </div>
-              ) : complete ? (
+              ) : readyToLock ? (
                 <div className="rounded-2xl bg-emerald-50 p-4">
                   <p className="text-sm font-bold text-emerald-800">Ready to lock</p>
                   <p className="mt-1 text-xs text-emerald-700">
-                    All details are complete. Locking keeps this record fixed until someone
-                    unlocks it to edit.
+                    All details and work sign-offs are complete. Locking keeps this record fixed
+                    until someone unlocks it to edit.
+                  </p>
+                </div>
+              ) : complete ? (
+                <div className="rounded-2xl bg-amber-50 p-4">
+                  <p className="text-sm font-bold text-amber-800">Work sign-off pending</p>
+                  <p className="mt-1 text-xs text-amber-700">
+                    {[
+                      scope === "full_lmc" && !savedRecord?.meter_piping_done_at
+                        ? "meter & piping"
+                        : null,
+                      !savedRecord?.conversion_done_at ? "conversion" : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" and ")}{" "}
+                    still to confirm. Mark it on the Review step.
                   </p>
                 </div>
               ) : (
@@ -1030,7 +1319,7 @@ export function SupervisorMeterWizard({
             </p>
           ) : null}
           <div className="flex gap-2">
-            {step > 0 ? (
+            {pos > 0 ? (
               <Button
                 variant="secondary"
                 onClick={() => void goBack()}
@@ -1047,17 +1336,69 @@ export function SupervisorMeterWizard({
             >
               {saving
                 ? "Saving…"
-                : step === STEPS.length - 1
+                : last
                   ? locked
                     ? "Unlock to edit"
-                    : complete
+                    : readyToLock
                       ? "Lock & finish"
-                      : "Save as pending"
+                      : complete
+                        ? "Mark sign-offs first"
+                        : "Save as pending"
                   : "Next"}
             </Button>
           </div>
         </div>
       </footer>
+
+      {scopeOpen ? (
+        <div
+          className="fixed inset-0 z-[80] flex items-end justify-center bg-black/40 sm:items-center"
+          onClick={() => setScopeOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-t-3xl bg-white p-5 sm:rounded-3xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <p className="text-lg font-bold text-slate-900">Our work at this flat</p>
+              <button
+                type="button"
+                onClick={() => setScopeOpen(false)}
+                className="rounded-full p-2 text-slate-400 active:bg-slate-100"
+                aria-label="Close"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="space-y-2">
+              {WORK_SCOPES.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => void changeScope(s.id)}
+                  className={`w-full rounded-xl border-2 p-3 text-left ${
+                    scope === s.id
+                      ? "border-brand-600 bg-brand-50"
+                      : "border-slate-200 bg-white active:bg-slate-50"
+                  }`}
+                >
+                  <p
+                    className={`text-sm font-bold ${
+                      scope === s.id ? "text-brand-800" : "text-slate-800"
+                    }`}
+                  >
+                    {s.label}
+                  </p>
+                  <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">{s.hint}</p>
+                </button>
+              ))}
+            </div>
+            <p className="mt-3 text-[10px] text-slate-400">
+              Changing the scope does not delete any details already entered.
+            </p>
+          </div>
+        </div>
+      ) : null}
 
       {scanOpen ? (
         <DocumentScanner
@@ -1067,7 +1408,7 @@ export function SupervisorMeterWizard({
             setFormScan({ blob, url });
             setRemoved((r) => ({ ...r, form: false }));
             setScanOpen(false);
-            setStep(6);
+            setPos(Math.max(0, flow.indexOf(6)));
             scrollTop();
           }}
         />

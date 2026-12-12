@@ -1,5 +1,5 @@
 import type { jsPDF } from "jspdf";
-import { isRecordComplete, METER_FIELD_TOTAL, meterPhotoUrl, missingMeterFields } from "./meters";
+import { isRecordComplete, meterFieldTotal, meterPhotoUrl, missingMeterFields } from "./meters";
 import { prettyDate, prettyDateLong, todayISO } from "./dates";
 import type { MeterFlatRow, MeterRecord, SiteFlat } from "./types";
 
@@ -179,15 +179,16 @@ interface StatusInfo {
   done: number;
 }
 
-function statusInfo(rec: MeterRecord | null): StatusInfo {
+function statusInfo(rec: MeterRecord | null, scope: SiteFlat["work_scope"]): StatusInfo {
   if (!rec) {
     return { complete: false, label: "Not started", missing: [], done: 0 };
   }
-  const missing = missingMeterFields(rec);
-  const done = Math.max(0, METER_FIELD_TOTAL - missing.length);
+  const total = meterFieldTotal(scope);
+  const missing = missingMeterFields(rec, scope);
+  const done = Math.max(0, total - missing.length);
   return {
     complete: missing.length === 0,
-    label: missing.length === 0 ? "Complete" : `${done}/${METER_FIELD_TOTAL} details`,
+    label: missing.length === 0 ? "Complete" : `${done}/${total} details`,
     missing,
     done,
   };
@@ -230,7 +231,7 @@ function renderFlatPage(
   showStove = true,
   statusDate = todayISO(),
 ) {
-  const info = statusInfo(rec);
+  const info = statusInfo(rec, flat.work_scope);
 
   // Header
   doc.setFontSize(9);
@@ -393,7 +394,7 @@ export async function buildSitePdf(
   const { jsPDF: JsPDF } = await import("jspdf");
   const doc = new JsPDF({ unit: "mm", format: "a4" });
 
-  const complete = rows.filter((row) => isRecordComplete(row.record)).length;
+  const complete = rows.filter((row) => isRecordComplete(row.record, row.flat.work_scope)).length;
   const towers = new Map<string, number>();
   for (const row of rows) {
     const key = row.flat.tower ?? "-";

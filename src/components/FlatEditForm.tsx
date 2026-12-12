@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Button, Field, Modal, inputClass } from "./ui";
 import { deleteSiteFlat, updateSiteFlat } from "../lib/db";
 import { CONNECTION_TYPES } from "../lib/connection";
-import type { ConnectionType, SiteFlat } from "../lib/types";
+import { WORK_SCOPES } from "../lib/work";
+import type { ConnectionType, SiteFlat, WorkScope } from "../lib/types";
 
 /** Edit (or delete) a flat a supervisor added by hand. */
 export function FlatEditForm({
@@ -22,6 +23,7 @@ export function FlatEditForm({
   const [connectionType, setConnectionType] = useState<ConnectionType | null>(
     flat.connection_type,
   );
+  const [workScope, setWorkScope] = useState<WorkScope>(flat.work_scope);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -45,6 +47,7 @@ export function FlatEditForm({
         bp_number: bpNumber.trim() || null,
         consumer_name: consumerName.trim() || null,
         connection_type: connectionType,
+        work_scope: workScope,
       });
       onSaved();
     } catch (e) {
@@ -96,6 +99,27 @@ export function FlatEditForm({
               </option>
             ))}
           </select>
+        </Field>
+        <Field
+          label="Our work at this flat"
+          hint="Conversion only means the GI/MLC piping and meter are already installed by someone else."
+        >
+          <div className="grid grid-cols-2 gap-2">
+            {WORK_SCOPES.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => setWorkScope(s.id)}
+                className={`rounded-xl border-2 px-2 py-3 text-xs font-semibold ${
+                  workScope === s.id
+                    ? "border-brand-600 bg-brand-50 text-brand-700"
+                    : "border-slate-200 bg-white text-slate-600 active:bg-slate-50"
+                }`}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
         </Field>
 
         {hasRecord ? (

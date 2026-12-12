@@ -7,6 +7,7 @@ export type UserRole = "owner" | "supervisor";
 export type ProfileStatus = "unclaimed" | "pending" | "approved" | "active";
 export type BataCategory = "lunch" | "travel" | "material" | "other";
 export type ConnectionType = "domestic" | "commercial" | "industrial";
+export type WorkScope = "full_lmc" | "conversion_only";
 
 export interface Role {
   id: string;
@@ -242,6 +243,7 @@ export interface SiteFlat {
   society: string | null;
   ga_status: string | null;
   connection_type: ConnectionType | null;
+  work_scope: WorkScope;
   sd_available: number | null;
   sl_no: number | null;
   source: "import" | "manual";
@@ -272,6 +274,8 @@ export interface MeterRecord {
   edit_history: MeterEdit[] | null;
   sheet_status: SheetStatus | null;
   sheet_source: string | null;
+  meter_piping_done_at: string | null;
+  conversion_done_at: string | null;
   status: MeterStatus;
   created_by_profile_id: string | null;
   updated_by_profile_id: string | null;
