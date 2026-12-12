@@ -3,6 +3,7 @@ import type { IsometricDrawing } from "./isometric";
 import type {
   Attendance,
   AttendanceStatus,
+  ConnectionType,
   DayAttendanceRow,
   LoginEntry,
   MeterEdit,
@@ -348,6 +349,7 @@ export async function addSiteFlat(input: {
   floor: number | null;
   bp_number: string | null;
   consumer_name?: string | null;
+  connection_type?: ConnectionType | null;
   created_by_profile_id: string;
 }): Promise<SiteFlat | null> {
   const client = requireClient();
@@ -369,6 +371,7 @@ export async function updateSiteFlat(
     floor: number | null;
     bp_number: string | null;
     consumer_name: string | null;
+    connection_type?: ConnectionType | null;
   },
 ): Promise<void> {
   const client = requireClient();

@@ -12,6 +12,11 @@ import { DownloadIcon, ShareIcon } from "../components/icons";
 import { buildJobCardExcel, buildJobCardPdf, jobCardFileName, shareJobCard } from "../lib/jobcard";
 import { giTotal, mlcTotal, normaliseDrawing } from "../lib/isometric";
 import {
+  connectionBadge,
+  connectionLabel,
+  effectiveConnectionType,
+} from "../lib/connection";
+import {
   SheetChecklist,
   SheetStatusSummary,
   sheetStatusBadge,
@@ -35,7 +40,7 @@ import {
   sharePdf,
   statusPdfFileName,
 } from "../lib/pdf";
-import type { MeterFlatRow, MeterRecord, Profile, SiteFlat, WorkLocation } from "../lib/types";
+import type { ConnectionType, MeterFlatRow, MeterRecord, Profile, SiteFlat, WorkLocation } from "../lib/types";
 
 function stamp(iso: string): string {
   const d = new Date(iso);
@@ -139,6 +144,7 @@ export function MetersPage() {
     return (
       <SiteMeters
         siteName={loc?.name ?? "Site"}
+        siteType={loc?.connection_type ?? "domestic"}
         rows={rows}
         profileNames={profileNames}
         onBack={() => setOpenSite(null)}
@@ -162,7 +168,8 @@ export function MetersPage() {
   return (
     <div className="space-y-3">
       {siteIds.map((id) => {
-        const name = locations.find((l) => l.id === id)?.name ?? "Site";
+        const loc = locations.find((l) => l.id === id);
+        const name = loc?.name ?? "Site";
         const siteFlats = flatsBySite.get(id) ?? [];
         const started = siteFlats.filter((f) => recordByFlat.has(f.id)).length;
         const done = siteFlats.filter((f) => isRecordComplete(recordByFlat.get(f.id) ?? null)).length;
@@ -172,8 +179,17 @@ export function MetersPage() {
           <Card key={id} className={`border-l-4 p-3 ${tone.border}`}>
             <button onClick={() => setOpenSite(id)} className="w-full text-left">
               <div className="flex items-center justify-between gap-3">
-                <p className="font-semibold text-slate-900">{name}</p>
-                <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${tone.badge}`}>
+                <div className="flex min-w-0 items-center gap-2">
+                  <p className="truncate font-semibold text-slate-900">{name}</p>
+                  <span
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${connectionBadge(
+                      loc?.connection_type,
+                    )}`}
+                  >
+                    {connectionLabel(loc?.connection_type)}
+                  </span>
+                </div>
+                <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-bold ${tone.badge}`}>
                   {pct}%
                 </span>
               </div>
@@ -196,11 +212,13 @@ export function MetersPage() {
 
 function SiteMeters({
   siteName,
+  siteType,
   rows,
   profileNames,
   onBack,
 }: {
   siteName: string;
+  siteType: ConnectionType;
   rows: MeterFlatRow[];
   profileNames: Map<string, string>;
   onBack: () => void;
@@ -401,6 +419,7 @@ function SiteMeters({
                       key={r.flat.id}
                       row={r}
                       siteName={siteName}
+                      siteType={siteType}
                       profileNames={profileNames}
                       variant="legacy"
                       onEdit={() => setEditing(r)}
@@ -432,6 +451,7 @@ function SiteMeters({
                       key={r.flat.id}
                       row={r}
                       siteName={siteName}
+                      siteType={siteType}
                       profileNames={profileNames}
                       variant="details"
                       onEdit={() => setEditing(r)}
@@ -488,6 +508,7 @@ function SiteMeters({
                         key={r.flat.id}
                         row={r}
                         siteName={siteName}
+                        siteType={siteType}
                         profileNames={profileNames}
                         variant="details"
                         onEdit={() => setEditing(r)}
@@ -518,12 +539,14 @@ function SiteMeters({
 function OwnerRow({
   row,
   siteName,
+  siteType,
   profileNames,
   variant,
   onEdit,
 }: {
   row: MeterFlatRow;
   siteName: string;
+  siteType: ConnectionType;
   profileNames: Map<string, string>;
   variant: "legacy" | "details";
   onEdit: () => void;
@@ -534,6 +557,8 @@ function OwnerRow({
   const sheetBadge = sheetStatusBadge(row.record?.sheet_status);
   const missing = missingMeterFields(row.record);
   const meterNo = row.record?.meter_reading?.trim() || "—";
+  const type = effectiveConnectionType(siteType, row.flat.connection_type);
+  const showType = type !== "domestic" || !!row.flat.connection_type;
 
   return (
     <Card className={`overflow-hidden border-l-4 ${tone.border}`}>
@@ -549,6 +574,15 @@ function OwnerRow({
                 {row.flat.consumer_name ?? "—"}
               </p>
               <p className="text-xs text-slate-400">BP {row.flat.bp_number ?? "—"}</p>
+              {showType ? (
+                <span
+                  className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${connectionBadge(
+                    type,
+                  )}`}
+                >
+                  {connectionLabel(type)}
+                </span>
+              ) : null}
             </div>
             <div className="shrink-0 text-right">
               <span
@@ -573,6 +607,15 @@ function OwnerRow({
               <p className="text-xs text-slate-400">
                 BP {row.flat.bp_number ?? "—"} · Meter {meterNo}
               </p>
+              {showType ? (
+                <span
+                  className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${connectionBadge(
+                    type,
+                  )}`}
+                >
+                  {connectionLabel(type)}
+                </span>
+              ) : null}
             </div>
             <div className="w-[44%] shrink-0 text-right">
               {missing.length === 0 ? (

@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Button, Card, Empty, Field, Modal, Spinner, inputClass } from "../components/ui";
 import { insertRow, removeRow, updateRow } from "../lib/db";
-import type { WorkLocation } from "../lib/types";
+import { CONNECTION_TYPES, connectionBadge, connectionLabel } from "../lib/connection";
+import type { ConnectionType, WorkLocation } from "../lib/types";
 
 export function SitesSection({
   sites,
@@ -30,11 +31,20 @@ export function SitesSection({
             <Card key={l.id} className="p-3">
               <button onClick={() => setEditing(l)} className="flex w-full items-center justify-between text-left">
                 <div className="min-w-0">
-                  <p className="truncate font-semibold text-slate-900">
-                    {l.name}
-                    {!l.active ? <span className="ml-2 text-xs font-normal text-slate-400">inactive</span> : null}
-                  </p>
+                  <div className="flex items-center gap-2">
+                    <p className="truncate font-semibold text-slate-900">{l.name}</p>
+                    <span
+                      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${connectionBadge(
+                        l.connection_type,
+                      )}`}
+                    >
+                      {connectionLabel(l.connection_type)}
+                    </span>
+                  </div>
                   {l.address ? <p className="truncate text-xs text-slate-500">{l.address}</p> : null}
+                  {!l.active ? (
+                    <p className="text-[10px] font-medium text-slate-400">inactive</p>
+                  ) : null}
                 </div>
                 <span className="text-slate-300">›</span>
               </button>
@@ -68,6 +78,9 @@ function SiteForm({
 }) {
   const [name, setName] = useState(site?.name ?? "");
   const [address, setAddress] = useState(site?.address ?? "");
+  const [connectionType, setConnectionType] = useState<ConnectionType>(
+    site?.connection_type ?? "domestic",
+  );
   const [active, setActive] = useState(site?.active ?? true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -79,7 +92,12 @@ function SiteForm({
     }
     setBusy(true);
     setError(null);
-    const payload = { name: name.trim(), address: address.trim() || null, active };
+    const payload = {
+      name: name.trim(),
+      address: address.trim() || null,
+      connection_type: connectionType,
+      active,
+    };
     try {
       if (site) await updateRow("locations", site.id, payload);
       else await insertRow("locations", payload);
@@ -110,6 +128,27 @@ function SiteForm({
         </Field>
         <Field label="Address (optional)">
           <input value={address} onChange={(e) => setAddress(e.target.value)} className={inputClass} placeholder="Address or landmark" />
+        </Field>
+        <Field
+          label="Site type"
+          hint="The default for every connection here. You can still override it on an individual flat."
+        >
+          <div className="grid grid-cols-3 gap-2">
+            {CONNECTION_TYPES.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setConnectionType(t.id)}
+                className={`rounded-xl border-2 px-2 py-2.5 text-xs font-semibold ${
+                  connectionType === t.id
+                    ? "border-brand-600 bg-brand-50 text-brand-700"
+                    : "border-slate-200 bg-white text-slate-600 active:bg-slate-50"
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
         </Field>
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} className="h-4 w-4" />

@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Button, Field, Modal, inputClass } from "./ui";
 import { deleteSiteFlat, updateSiteFlat } from "../lib/db";
-import type { SiteFlat } from "../lib/types";
+import { CONNECTION_TYPES } from "../lib/connection";
+import type { ConnectionType, SiteFlat } from "../lib/types";
 
 /** Edit (or delete) a flat a supervisor added by hand. */
 export function FlatEditForm({
@@ -18,6 +19,9 @@ export function FlatEditForm({
   const [flatNumber, setFlatNumber] = useState(flat.flat_number);
   const [bpNumber, setBpNumber] = useState(flat.bp_number ?? "");
   const [consumerName, setConsumerName] = useState(flat.consumer_name ?? "");
+  const [connectionType, setConnectionType] = useState<ConnectionType | null>(
+    flat.connection_type,
+  );
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -40,6 +44,7 @@ export function FlatEditForm({
         floor: Number.isFinite(digits) && digits > 0 ? Math.floor(digits / 100) : null,
         bp_number: bpNumber.trim() || null,
         consumer_name: consumerName.trim() || null,
+        connection_type: connectionType,
       });
       onSaved();
     } catch (e) {
@@ -72,6 +77,25 @@ export function FlatEditForm({
         </Field>
         <Field label="BP number (optional)">
           <input value={bpNumber} onChange={(e) => setBpNumber(e.target.value)} className={inputClass} />
+        </Field>
+        <Field
+          label="Connection type"
+          hint="Keep the site default unless this is a shop or an industrial unit."
+        >
+          <select
+            value={connectionType ?? ""}
+            onChange={(e) =>
+              setConnectionType((e.target.value || null) as ConnectionType | null)
+            }
+            className={inputClass}
+          >
+            <option value="">Site default</option>
+            {CONNECTION_TYPES.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.label}
+              </option>
+            ))}
+          </select>
         </Field>
 
         {hasRecord ? (

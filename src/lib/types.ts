@@ -6,6 +6,7 @@ export type AdjustmentType = "advance" | "deduction" | "bonus";
 export type UserRole = "owner" | "supervisor";
 export type ProfileStatus = "unclaimed" | "pending" | "approved" | "active";
 export type BataCategory = "lunch" | "travel" | "material" | "other";
+export type ConnectionType = "domestic" | "commercial" | "industrial";
 
 export interface Role {
   id: string;
@@ -20,6 +21,7 @@ export interface WorkLocation {
   id: string;
   name: string;
   address: string | null;
+  connection_type: ConnectionType;
   active: boolean;
   created_at: string;
 }
@@ -239,6 +241,7 @@ export interface SiteFlat {
   consumer_name: string | null;
   society: string | null;
   ga_status: string | null;
+  connection_type: ConnectionType | null;
   sd_available: number | null;
   sl_no: number | null;
   source: "import" | "manual";

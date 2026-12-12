@@ -3,8 +3,13 @@ import { Card, Empty, Field, Spinner, inputClass } from "../components/ui";
 import { PendingFix } from "../components/PendingFix";
 import { useTable } from "../hooks/useTable";
 import { useAuth } from "../context/AuthContext";
+import {
+  connectionBadge,
+  connectionLabel,
+  effectiveConnectionType,
+} from "../lib/connection";
 import { flatSort, isRecordComplete, meterProgress, missingMeterFields } from "../lib/meters";
-import type { MeterRecord, Profile, SiteFlat, WorkLocation } from "../lib/types";
+import type { ConnectionType, MeterRecord, Profile, SiteFlat, WorkLocation } from "../lib/types";
 
 type PendingRow = { flat: SiteFlat; record: MeterRecord };
 
@@ -196,7 +201,16 @@ export function PendingPage() {
                 <p className="text-[10px] font-semibold uppercase tracking-wide text-brand-700">
                   To revisit
                 </p>
-                <p className="truncate font-semibold text-slate-900">{siteName}</p>
+                <div className="flex min-w-0 items-center gap-2">
+                  <p className="truncate font-semibold text-slate-900">{siteName}</p>
+                  <span
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${connectionBadge(
+                      site?.connection_type,
+                    )}`}
+                  >
+                    {connectionLabel(site?.connection_type)}
+                  </span>
+                </div>
               </div>
               <div className="shrink-0 text-right">
                 <p className="text-2xl font-bold text-amber-700">{rows.length}</p>
@@ -248,6 +262,7 @@ export function PendingPage() {
                 <PendingCard
                   key={row.flat.id}
                   row={row}
+                  siteType={site?.connection_type ?? "domestic"}
                   profileNames={profileNames}
                   onOpen={() => setEditing(row)}
                 />
@@ -280,10 +295,12 @@ export function PendingPage() {
 
 function PendingCard({
   row,
+  siteType,
   profileNames,
   onOpen,
 }: {
   row: PendingRow;
+  siteType: ConnectionType;
   profileNames: Map<string, string>;
   onOpen: () => void;
 }) {
@@ -292,6 +309,8 @@ function PendingCard({
   const age = ageLabel(row.record.updated_at);
   const byId = row.record.updated_by_profile_id ?? row.record.created_by_profile_id;
   const by = byId ? profileNames.get(byId) : null;
+  const type = effectiveConnectionType(siteType, row.flat.connection_type);
+  const showType = type !== "domestic" || !!row.flat.connection_type;
 
   return (
     <Card className="overflow-hidden border-l-4 border-amber-400">
@@ -304,6 +323,15 @@ function PendingCard({
               BP {row.flat.bp_number ?? "—"}
               {row.flat.tower ? ` · ${row.flat.tower}` : ""}
             </p>
+            {showType ? (
+              <span
+                className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${connectionBadge(
+                  type,
+                )}`}
+              >
+                {connectionLabel(type)}
+              </span>
+            ) : null}
           </div>
           <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-700">
             {progress.done}/{progress.total}

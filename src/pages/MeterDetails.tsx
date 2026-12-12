@@ -5,8 +5,14 @@ import { SupervisorMeterWizard } from "../components/SupervisorMeterWizard";
 import { useTable } from "../hooks/useTable";
 import { useAuth } from "../context/AuthContext";
 import { addSiteFlat } from "../lib/db";
+import {
+  CONNECTION_TYPES,
+  connectionBadge,
+  connectionLabel,
+  effectiveConnectionType,
+} from "../lib/connection";
 import { flatSort, isRecordComplete, meterProgress, missingMeterFields, METER_FIELD_TOTAL } from "../lib/meters";
-import type { MeterRecord, MeterFlatRow, SiteFlat, WorkLocation } from "../lib/types";
+import type { ConnectionType, MeterRecord, MeterFlatRow, SiteFlat, WorkLocation } from "../lib/types";
 
 type Filter = "pending" | "done" | "all";
 
@@ -41,6 +47,14 @@ export function MeterDetailsPage() {
     for (const l of locations) m.set(l.id, l.name);
     return m;
   }, [locations]);
+
+  const siteTypeById = useMemo(() => {
+    const m = new Map<string, ConnectionType>();
+    for (const l of locations) m.set(l.id, l.connection_type ?? "domestic");
+    return m;
+  }, [locations]);
+
+  const siteType = siteTypeById.get(siteId) ?? "domestic";
 
   const searchTerm = search.trim().toLowerCase();
 
@@ -145,6 +159,15 @@ export function MeterDetailsPage() {
             })}
           </select>
         </Field>
+        <div className="flex items-center gap-2 text-[11px] text-slate-500">
+          <span>Site type</span>
+          <span
+            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${connectionBadge(siteType)}`}
+          >
+            {connectionLabel(siteType)}
+          </span>
+          <span className="text-slate-400">individual flats can override this</span>
+        </div>
         <Field
           label="Search all sites"
           hint="Flat number, name, BP or site — searches every site even when one is selected."
@@ -217,6 +240,7 @@ export function MeterDetailsPage() {
                   key={r.flat.id}
                   row={r}
                   siteName={siteNameById.get(r.flat.location_id) ?? ""}
+                  siteType={siteTypeById.get(r.flat.location_id)}
                   onOpen={() => setEditing(r.flat)}
                   onEdit={() => setEditingFlat(r.flat)}
                 />
@@ -259,6 +283,7 @@ export function MeterDetailsPage() {
                 <FlatRow
                   key={r.flat.id}
                   row={r}
+                  siteType={siteType}
                   onOpen={() => setEditing(r.flat)}
                   onEdit={() => setEditingFlat(r.flat)}
                 />
@@ -289,6 +314,7 @@ export function MeterDetailsPage() {
       {adding && profile ? (
         <AddFlatForm
           locationId={siteId}
+          siteType={siteType}
           profileId={profile.id}
           onClose={() => setAdding(false)}
           onSaved={async () => {
@@ -316,16 +342,20 @@ export function MeterDetailsPage() {
 function FlatRow({
   row,
   siteName,
+  siteType,
   onOpen,
   onEdit,
 }: {
   row: MeterFlatRow;
   siteName?: string;
+  siteType?: ConnectionType;
   onOpen: () => void;
   onEdit: () => void;
 }) {
   const done = isRecordComplete(row.record);
   const missing = missingMeterFields(row.record);
+  const type = effectiveConnectionType(siteType, row.flat.connection_type);
+  const showType = type !== "domestic" || !!row.flat.connection_type;
   return (
     <Card className="p-3">
       <div className="flex items-center justify-between gap-3">
@@ -342,6 +372,15 @@ function FlatRow({
           </p>
           {siteName ? (
             <p className="truncate text-[11px] font-medium text-brand-700">{siteName}</p>
+          ) : null}
+          {showType ? (
+            <span
+              className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${connectionBadge(
+                type,
+              )}`}
+            >
+              {connectionLabel(type)}
+            </span>
           ) : null}
           {!done && missing.length > 0 ? (
             <div className="mt-1.5 flex flex-wrap gap-1">
@@ -385,11 +424,13 @@ function FlatRow({
 
 function AddFlatForm({
   locationId,
+  siteType,
   profileId,
   onClose,
   onSaved,
 }: {
   locationId: string;
+  siteType: ConnectionType;
   profileId: string;
   onClose: () => void;
   onSaved: () => void;
@@ -397,6 +438,7 @@ function AddFlatForm({
   const [flatNumber, setFlatNumber] = useState("");
   const [bpNumber, setBpNumber] = useState("");
   const [consumerName, setConsumerName] = useState("");
+  const [connectionType, setConnectionType] = useState<ConnectionType | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -419,6 +461,7 @@ function AddFlatForm({
         floor: Number.isFinite(digits) && digits > 0 ? Math.floor(digits / 100) : null,
         bp_number: bpNumber.trim() || null,
         consumer_name: consumerName.trim() || null,
+        connection_type: connectionType,
         created_by_profile_id: profileId,
       });
       onSaved();
@@ -439,6 +482,25 @@ function AddFlatForm({
         </Field>
         <Field label="BP number (optional)">
           <input value={bpNumber} onChange={(e) => setBpNumber(e.target.value)} className={inputClass} />
+        </Field>
+        <Field
+          label="Connection type"
+          hint="Keep the site default unless this is a shop or an industrial unit."
+        >
+          <select
+            value={connectionType ?? ""}
+            onChange={(e) =>
+              setConnectionType((e.target.value || null) as ConnectionType | null)
+            }
+            className={inputClass}
+          >
+            <option value="">Site default ({connectionLabel(siteType)})</option>
+            {CONNECTION_TYPES.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.label}
+              </option>
+            ))}
+          </select>
         </Field>
         {error ? <p className="text-sm text-red-600">{error}</p> : null}
         <Button onClick={save} disabled={busy} className="w-full">
