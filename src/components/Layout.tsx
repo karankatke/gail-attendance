@@ -20,6 +20,9 @@ const BATA_ICON = (
 const METER_ICON = (
   <path d="M12 21a8 8 0 108-8M12 13l3-3M4 8h4M4 12h3M5 16h3" />
 );
+const PENDING_ICON = (
+  <path d="M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2" />
+);
 
 export const OWNER_TABS: NavTab[] = [
   { id: "home", label: "Home", icon: HOME_ICON },
@@ -32,6 +35,7 @@ export const SUPERVISOR_TABS: NavTab[] = [
   { id: "attendance", label: "Attendance", icon: TODAY_ICON },
   { id: "bata", label: "Bata", icon: BATA_ICON },
   { id: "meter", label: "Meter", icon: METER_ICON },
+  { id: "pending", label: "Pending", icon: PENDING_ICON },
 ];
 
 export function Layout({

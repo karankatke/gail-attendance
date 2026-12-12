@@ -13,6 +13,7 @@ import { SupervisorAttendancePage } from "./pages/SupervisorAttendance";
 import { BataPage } from "./pages/Bata";
 import { MeterDetailsPage } from "./pages/MeterDetails";
 import { MetersPage } from "./pages/Meters";
+import { PendingPage } from "./pages/Pending";
 
 const OWNER_TITLES: Record<string, { title: string; subtitle?: string }> = {
   home: { title: "Home", subtitle: "Today at a glance" },
@@ -25,6 +26,7 @@ const SUPERVISOR_TITLES: Record<string, { title: string; subtitle?: string }> = 
   attendance: { title: "Attendance", subtitle: "Mark who worked, where" },
   bata: { title: "Bata", subtitle: "Cash given and spent" },
   meter: { title: "Meter details", subtitle: "Record gas meter per flat" },
+  pending: { title: "Pending", subtitle: "Started but not finished" },
 };
 
 function OwnerApp() {
@@ -50,6 +52,7 @@ function SupervisorApp() {
       {tab === "attendance" ? <SupervisorAttendancePage /> : null}
       {tab === "bata" ? <BataPage /> : null}
       {tab === "meter" ? <MeterDetailsPage /> : null}
+      {tab === "pending" ? <PendingPage /> : null}
     </Layout>
   );
 }

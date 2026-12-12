@@ -18,6 +18,7 @@ export function MeterDetailsPage() {
 
   const [siteId, setSiteId] = useState("");
   const [filter, setFilter] = useState<Filter>("pending");
+  const [search, setSearch] = useState("");
   const [editing, setEditing] = useState<SiteFlat | null>(null);
   const [editingFlat, setEditingFlat] = useState<SiteFlat | null>(null);
   const [adding, setAdding] = useState(false);
@@ -34,6 +35,38 @@ export function MeterDetailsPage() {
     for (const r of records) m.set(r.site_flat_id, r);
     return m;
   }, [records]);
+
+  const siteNameById = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const l of locations) m.set(l.id, l.name);
+    return m;
+  }, [locations]);
+
+  const searchTerm = search.trim().toLowerCase();
+
+  // Search runs across every active site, even while one site is selected.
+  const searchResults = useMemo<MeterFlatRow[]>(() => {
+    if (!searchTerm) return [];
+    const out: MeterFlatRow[] = [];
+    for (const f of flats) {
+      if (!f.active) continue;
+      const site = siteNameById.get(f.location_id) ?? "";
+      const hit =
+        f.flat_number.toLowerCase().includes(searchTerm) ||
+        (f.consumer_name ?? "").toLowerCase().includes(searchTerm) ||
+        (f.bp_number ?? "").toLowerCase().includes(searchTerm) ||
+        (f.application_no ?? "").toLowerCase().includes(searchTerm) ||
+        site.toLowerCase().includes(searchTerm);
+      if (hit) out.push({ flat: f, record: recordByFlat.get(f.id) ?? null });
+    }
+    return out.sort((a, b) => {
+      const sa = siteNameById.get(a.flat.location_id) ?? "";
+      const sb = siteNameById.get(b.flat.location_id) ?? "";
+      return sa.localeCompare(sb) || flatSort(a.flat, b.flat);
+    });
+  }, [flats, searchTerm, recordByFlat, siteNameById]);
+
+  const editingSiteName = editing ? siteNameById.get(editing.location_id) ?? siteName : siteName;
 
   const rows = useMemo<MeterFlatRow[]>(() => {
     return flats
@@ -112,69 +145,133 @@ export function MeterDetailsPage() {
             })}
           </select>
         </Field>
-        <div>
-          <div className="mb-1 flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Overall completion</span>
-            <span>{overallPct}%</span>
-          </div>
-          <div className="h-2 overflow-hidden rounded-full bg-slate-100">
-            <div
-              className="h-full rounded-full bg-brand-600 transition-all"
-              style={{ width: `${overallPct}%` }}
+        <Field
+          label="Search all sites"
+          hint="Flat number, name, BP or site — searches every site even when one is selected."
+        >
+          <div className="relative">
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className={`${inputClass} pr-9`}
+              placeholder="e.g. A-104 or 1800256216"
+              inputMode="search"
             />
+            {search ? (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                aria-label="Clear search"
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full px-1.5 py-0.5 text-xs font-bold text-slate-400 active:bg-slate-100"
+              >
+                ✕
+              </button>
+            ) : null}
           </div>
-          <p className="mt-1 text-[11px] text-slate-400">
-            {startedCount} started · {doneCount} complete · {rows.length - startedCount} not started
-          </p>
-          {rows.length - doneCount > 0 ? (
-            <p className="text-[11px] text-slate-400">
-              {rows.length - doneCount} flat{rows.length - doneCount === 1 ? "" : "s"} with missing
-              details
+        </Field>
+        {!searchTerm ? (
+          <div>
+            <div className="mb-1 flex items-center justify-between text-xs font-medium text-slate-500">
+              <span>Overall completion</span>
+              <span>{overallPct}%</span>
+            </div>
+            <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+              <div
+                className="h-full rounded-full bg-brand-600 transition-all"
+                style={{ width: `${overallPct}%` }}
+              />
+            </div>
+            <p className="mt-1 text-[11px] text-slate-400">
+              {startedCount} started · {doneCount} complete · {rows.length - startedCount} not started
             </p>
-          ) : null}
-        </div>
+            {rows.length - doneCount > 0 ? (
+              <p className="text-[11px] text-slate-400">
+                {rows.length - doneCount} flat{rows.length - doneCount === 1 ? "" : "s"} with missing
+                details
+              </p>
+            ) : null}
+          </div>
+        ) : null}
       </Card>
 
-      <div className="flex gap-1.5">
-        {(["pending", "done", "all"] as Filter[]).map((f) => (
-          <button
-            key={f}
-            onClick={() => setFilter(f)}
-            className={`flex-1 rounded-xl py-2 text-sm font-semibold capitalize ${
-              filter === f ? "bg-brand-700 text-white" : "bg-slate-100 text-slate-600"
-            }`}
-          >
-            {f}
-          </button>
-        ))}
-      </div>
-
-      <Button variant="secondary" onClick={() => setAdding(true)} className="w-full">
-        + Add a flat not in the list
-      </Button>
-
-      {visible.length === 0 ? (
-        <Empty
-          title={rows.length === 0 ? "No flats for this site" : "Nothing here"}
-          hint={rows.length === 0 ? "Add a flat to start recording meter details." : "Try another tab."}
-        />
-      ) : (
+      {searchTerm ? (
         <div className="space-y-2">
-          {visible.map((r) => (
-            <FlatRow
-              key={r.flat.id}
-              row={r}
-              onOpen={() => setEditing(r.flat)}
-              onEdit={() => setEditingFlat(r.flat)}
-            />
-          ))}
+          <div className="flex items-center justify-between gap-2 px-1">
+            <p className="text-sm font-semibold text-slate-700">
+              {searchResults.length} result{searchResults.length === 1 ? "" : "s"} across all sites
+            </p>
+            <button
+              type="button"
+              onClick={() => setSearch("")}
+              className="text-xs font-semibold text-brand-700 active:underline"
+            >
+              Clear search
+            </button>
+          </div>
+          {searchResults.length === 0 ? (
+            <Empty title="No matching flat" hint="Try a flat number, BP number, name or site." />
+          ) : (
+            <div className="space-y-2">
+              {searchResults.map((r) => (
+                <FlatRow
+                  key={r.flat.id}
+                  row={r}
+                  siteName={siteNameById.get(r.flat.location_id) ?? ""}
+                  onOpen={() => setEditing(r.flat)}
+                  onEdit={() => setEditingFlat(r.flat)}
+                />
+              ))}
+            </div>
+          )}
         </div>
+      ) : (
+        <>
+          <div className="flex gap-1.5">
+            {(["pending", "done", "all"] as Filter[]).map((f) => (
+              <button
+                key={f}
+                onClick={() => setFilter(f)}
+                className={`flex-1 rounded-xl py-2 text-sm font-semibold capitalize ${
+                  filter === f ? "bg-brand-700 text-white" : "bg-slate-100 text-slate-600"
+                }`}
+              >
+                {f}
+              </button>
+            ))}
+          </div>
+
+          <Button variant="secondary" onClick={() => setAdding(true)} className="w-full">
+            + Add a flat not in the list
+          </Button>
+
+          {visible.length === 0 ? (
+            <Empty
+              title={rows.length === 0 ? "No flats for this site" : "Nothing here"}
+              hint={
+                rows.length === 0
+                  ? "Add a flat to start recording meter details."
+                  : "Try another tab."
+              }
+            />
+          ) : (
+            <div className="space-y-2">
+              {visible.map((r) => (
+                <FlatRow
+                  key={r.flat.id}
+                  row={r}
+                  onOpen={() => setEditing(r.flat)}
+                  onEdit={() => setEditingFlat(r.flat)}
+                />
+              ))}
+            </div>
+          )}
+        </>
       )}
 
       {editing && profile ? (
         <SupervisorMeterWizard
           key={editing.id}
-          siteName={siteName}
+          siteName={editingSiteName}
           flat={editing}
           record={recordByFlat.get(editing.id) ?? null}
           profileId={profile.id}
@@ -218,10 +315,12 @@ export function MeterDetailsPage() {
 
 function FlatRow({
   row,
+  siteName,
   onOpen,
   onEdit,
 }: {
   row: MeterFlatRow;
+  siteName?: string;
   onOpen: () => void;
   onEdit: () => void;
 }) {
@@ -241,6 +340,9 @@ function FlatRow({
             BP {row.flat.bp_number ?? "-"}
             {row.flat.application_no ? ` · App ${row.flat.application_no}` : ""}
           </p>
+          {siteName ? (
+            <p className="truncate text-[11px] font-medium text-brand-700">{siteName}</p>
+          ) : null}
           {!done && missing.length > 0 ? (
             <div className="mt-1.5 flex flex-wrap gap-1">
               {missing.slice(0, 3).map((m) => (
