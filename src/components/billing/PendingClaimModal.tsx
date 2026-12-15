@@ -106,6 +106,13 @@ export function PendingClaimModal({
           <span className="text-lg font-bold text-brand-900">{isValid ? inr(amount) : "—"}</span>
         </div>
 
+        {claim.stage.is_retention ? (
+          <p className="rounded-xl bg-amber-50 p-2.5 text-[11px] text-amber-800">
+            This is the last-percentage <b>retention</b> stage. It is normally held back and paid
+            when the contract is complete. Claiming it now is a manual override.
+          </p>
+        ) : null}
+
         {itemRules.length > 0 && claim.entry.source !== "baseline" ? (
           <p className="rounded-xl bg-amber-50 p-2.5 text-[11px] text-amber-800">
             Documents are checked on the bill:{" "}

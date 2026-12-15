@@ -46,6 +46,7 @@ export interface BillingItem {
   contract_key: string;
   code: string;
   title: string;
+  short_title: string | null;
   description: string | null;
   group_label: string | null;
   uom: string | null;
@@ -70,6 +71,7 @@ export interface BillingStage {
   aop_row: number | null;
   sort_order: number;
   active: boolean;
+  is_retention: boolean;
 }
 
 export interface BillingOpeningStage {
@@ -210,6 +212,16 @@ export interface BillingSiteAlias {
   alias: string;
 }
 
+export interface BillingAutoExclusion {
+  id: string;
+  contract_key: string;
+  bill_id: string;
+  item_id: string;
+  flat_id: string;
+  created_by: string | null;
+  created_at: string;
+}
+
 export interface BillingLocation {
   id: string;
   name: string;
@@ -341,6 +353,14 @@ export function statusTone(status: BillingBillStatus): string {
   }
 }
 
+export function shortTitle(item: Pick<BillingItem, "short_title" | "code" | "title">): string {
+  const st = (item.short_title ?? "").trim();
+  if (st) return st;
+  const t = item.title.replace(/\s+/g, " ").trim();
+  const head = t.split(":")[0];
+  return (head.length >= 10 ? head : t).slice(0, 70);
+}
+
 export function docTypeLabel(type: string): string {
   switch (type) {
     case "job_card":
@@ -411,6 +431,7 @@ export interface BillItemModel {
 
 export interface BillTotals {
   contractValue: number;
+  retentionHeld: number;
   prevTaxable: number;
   taxable: number;
   cumulativeTaxable: number;
@@ -563,6 +584,9 @@ export function computeBillModel(args: {
 
   const sum = (fn: (r: BillStageRow) => number) => rows.reduce((s, r) => s + fn(r), 0);
   const contractValue = sum((r) => r.H);
+  const retentionHeld = rows
+    .filter((r) => r.stage.is_retention)
+    .reduce((s, r) => s + Math.max(0, r.H - r.N), 0);
   const prevTaxable = sum((r) => r.L);
   const taxable = sum((r) => r.M);
   const cumulativeTaxable = sum((r) => r.N);
@@ -588,6 +612,7 @@ export function computeBillModel(args: {
 
   const totals: BillTotals = {
     contractValue,
+    retentionHeld,
     prevTaxable,
     taxable,
     cumulativeTaxable,
@@ -813,10 +838,14 @@ export function eligibleFlatsForItem(args: EligibleFlatsArgs): EligibleFlat[] {
   const normAlias = norm(alias);
   const normLoc = norm(locationName);
 
+  // Full-LMC meter kit items follow the baseline domestic-meter list (item 17):
+  // some kit sheets did not carry a house column, so their own opening rows are empty.
+  const kitCount = new Set(["17", "18.a", "19.a", "20", "27"]);
+  const baselineItemCodes = kitCount.has(item.code) ? [item.code, "17"] : [item.code];
   const baselineRows = openingRows.filter(
     (r) =>
       r.contract_key === contractKey &&
-      r.item_code === item.code &&
+      baselineItemCodes.includes(r.item_code ?? "") &&
       (norm(r.site_alias) === normAlias || norm(r.site_alias) === normLoc),
   );
   const baselineHouses = new Set(baselineRows.map((r) => norm(r.house_no)).filter(Boolean));
@@ -858,10 +887,9 @@ export function eligibleFlatsForItem(args: EligibleFlatsArgs): EligibleFlat[] {
       const isConversion = item.code === "26";
       if (isConversion) {
         if (!conversionDone) continue;
-      } else if (item.code === "23") {
-        if (!meterDone) continue;
       } else {
-        if (!(meterDone || conversionDone)) continue;
+        // everything else in the domestic full-LMC kit follows meter/piping sign-off
+        if (!meterDone) continue;
       }
       qty = 1;
     }
@@ -904,9 +932,11 @@ export function pendingStageClaims(args: {
   openingStages: BillingOpeningStage[];
 }): PendingStageClaim[] {
   const { contractKey, entries, claimLines, items, stages, openingStages } = args;
-  const itemById = new Map(items.filter((i) => i.contract_key === contractKey).map((i) => [i.id, i]));
+  const itemById = new Map(
+    items.filter((i) => i.contract_key === contractKey && i.active !== false).map((i) => [i.id, i]),
+  );
   const stagesByItem = new Map<string, BillingStage[]>();
-  for (const st of stages.filter((s) => s.contract_key === contractKey)) {
+  for (const st of stages.filter((s) => s.contract_key === contractKey && s.active !== false)) {
     const list = stagesByItem.get(st.item_id) ?? [];
     list.push(st);
     stagesByItem.set(st.item_id, list);

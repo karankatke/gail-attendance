@@ -8,6 +8,7 @@ import {
   num,
   plainMoney,
   prettyPeriod,
+  shortTitle,
   stageShortLabel,
   type BillingBill,
   type BillingContract,
@@ -67,6 +68,26 @@ export function QuickAddModal({
   const [remarks, setRemarks] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const recentKey = `billing-recent-${contract.key}`;
+  const [recentCodes, setRecentCodes] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(recentKey);
+      return raw ? (JSON.parse(raw) as string[]) : [];
+    } catch {
+      return [];
+    }
+  });
+  const rememberItem = (code: string) => {
+    setRecentCodes((prev) => {
+      const next = [code, ...prev.filter((c) => c !== code)].slice(0, 5);
+      try {
+        localStorage.setItem(recentKey, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
 
   const contractItems = useMemo(
     () => items.filter((i) => i.contract_key === contract.key && i.active),
@@ -96,11 +117,26 @@ export function QuickAddModal({
 
   useEffect(() => {
     if (!item) return;
-    setMode(item.flat_source && eligible.length > 0 ? "flat" : "manual");
+    setSelectedStages(
+      new Set(
+        stages
+          .filter((s) => s.item_id === item.id && s.active !== false && !s.is_retention)
+          .map((s) => s.id),
+      ),
+    );
     setSelectedFlats(new Set());
-    setSelectedStages(new Set());
     setManualQty("");
+  }, [itemId, item, stages]);
+
+  useEffect(() => {
+    if (!item) return;
+    setMode(item.flat_source && eligible.length > 0 ? "flat" : "manual");
   }, [itemId, siteId, item?.flat_source, eligible.length]);
+
+  useEffect(() => {
+    setSelectedFlats(new Set());
+    setManualQty("");
+  }, [siteId]);
 
   const stageList = useMemo(
     () =>
@@ -114,10 +150,18 @@ export function QuickAddModal({
 
   const filteredItems = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return contractItems
-      .filter((i) => !q || i.code.toLowerCase().includes(q) || i.title.toLowerCase().includes(q))
-      .slice(0, 80);
-  }, [contractItems, query]);
+    const list = contractItems.filter(
+      (i) => !q || i.code.toLowerCase().includes(q) || shortTitle(i).toLowerCase().includes(q) || i.title.toLowerCase().includes(q),
+    );
+    if (!q) {
+      list.sort((a, b) => {
+        const ia = recentCodes.indexOf(a.code);
+        const ib = recentCodes.indexOf(b.code);
+        return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+      });
+    }
+    return list.slice(0, 80);
+  }, [contractItems, query, recentCodes]);
 
   const flatQty = useMemo(
     () =>
@@ -257,6 +301,7 @@ export function QuickAddModal({
                   type="button"
                   onClick={() => {
                     setItemId(i.id);
+                    rememberItem(i.code);
                     setQuery("");
                   }}
                   className="block w-full rounded-lg px-2.5 py-2 text-left active:bg-brand-50"
@@ -264,11 +309,12 @@ export function QuickAddModal({
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-brand-700">{i.code}</span>
                     <span className="text-[10px] text-slate-400">
+                      {recentCodes.includes(i.code) ? "Recent · " : ""}
                       {i.uom ?? ""}
                       {i.flat_source ? " · flat-based" : ""}
                     </span>
                   </div>
-                  <p className="mt-0.5 line-clamp-2 text-xs text-slate-700">{i.title}</p>
+                  <p className="mt-0.5 line-clamp-2 text-xs text-slate-700">{shortTitle(i)}</p>
                 </button>
               ))}
               {filteredItems.length === 0 ? (
@@ -283,7 +329,8 @@ export function QuickAddModal({
                 <p className="text-xs font-bold text-brand-800">
                   {item.code} · {item.uom ?? ""}
                 </p>
-                <p className="mt-0.5 text-xs text-slate-700">{item.title}</p>
+                <p className="mt-0.5 text-xs font-semibold text-slate-800">{shortTitle(item)}</p>
+                <p className="mt-0.5 line-clamp-2 text-[10px] text-slate-500">{item.title}</p>
               </div>
               <button
                 type="button"
@@ -415,6 +462,7 @@ export function QuickAddModal({
               <div className="grid gap-2 sm:grid-cols-2">
                 {stageList.map((st) => {
                   const on = selectedStages.has(st.id);
+                  const retention = st.is_retention;
                   return (
                     <button
                       key={st.id}
@@ -423,24 +471,35 @@ export function QuickAddModal({
                       className={`rounded-xl border-2 p-2.5 text-left transition ${
                         on
                           ? "border-brand-600 bg-brand-50"
-                          : "border-slate-200 bg-white active:bg-slate-50"
+                          : retention
+                            ? "border-dashed border-slate-300 bg-slate-50 active:bg-slate-100"
+                            : "border-slate-200 bg-white active:bg-slate-50"
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-bold text-slate-900">
+                        <span className={`text-sm font-bold ${retention && !on ? "text-slate-600" : "text-slate-900"}`}>
                           {st.percent_label} · {stageShortLabel(st)}
                         </span>
                         <span
                           className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                            on ? "bg-brand-700 text-white" : "bg-slate-100 text-slate-500"
+                            on
+                              ? "bg-brand-700 text-white"
+                              : retention
+                                ? "bg-slate-200 text-slate-500"
+                                : "bg-slate-100 text-slate-500"
                           }`}
                         >
-                          {on ? "Claiming" : "Tap to claim"}
+                          {retention ? (on ? "Claiming retention" : "Held back") : on ? "Claiming" : "Tap to claim"}
                         </span>
                       </div>
                       <p className="mt-1 line-clamp-2 text-[10px] leading-snug text-slate-500">
                         {st.description}
                       </p>
+                      {retention ? (
+                        <p className="mt-1 text-[9px] font-medium text-amber-700">
+                          Retention — usually paid only at contract completion.
+                        </p>
+                      ) : null}
                       <p className="mt-1 text-[11px] font-semibold text-slate-700">
                         Rate {inr(num(st.payable_rate))}
                         {qty > 0 ? (
@@ -454,7 +513,8 @@ export function QuickAddModal({
                 })}
               </div>
               <p className="mt-1 text-[10px] text-slate-400">
-                Other percentages stay available under Pending stage claims for later bills.
+                All non-retention stages are selected by default — untick any not ready yet. Other
+                stages stay under Pending stage claims; the last % is held-back retention.
               </p>
             </div>
 

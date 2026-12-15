@@ -7,6 +7,7 @@ import {
   plainMoney,
   prettyDate,
   prettyPeriod,
+  shortTitle,
   stageShortLabel,
   statusLabel,
   statusTone,
@@ -33,6 +34,7 @@ export function BillView({
   onBack,
   onUpload,
   onRemoveClaim,
+  onRemoveAutoEntry,
   onFinalise,
   onMarkSent,
   onClosePeriod,
@@ -53,6 +55,7 @@ export function BillView({
   onBack: () => void;
   onUpload: (doc: RequiredDoc) => void;
   onRemoveClaim: (line: BillingClaimLine) => void;
+  onRemoveAutoEntry?: (entry: BillingWorkEntry) => void;
   onFinalise: () => void;
   onMarkSent: () => void;
   onClosePeriod?: () => void;
@@ -215,6 +218,11 @@ export function BillView({
           <SummaryRow label="Net payable this bill" value={inr(totals.net)} strong />
         </div>
         <SummaryRow label="Cumulative work (taxable)" value={inr(totals.cumulativeTaxable)} />
+        <SummaryRow label="Retention held back to date (last %)" value={inr(totals.retentionHeld)} />
+        <p className="text-[10px] text-slate-400">
+          Retention is the last percentage of each SOR; normally held back and paid when the
+          contract is complete.
+        </p>
         <p className="rounded-lg bg-slate-50 p-2 text-[11px] text-slate-600">
           <b>In words:</b> {totals.amountInWords}
         </p>
@@ -240,68 +248,91 @@ export function BillView({
           </p>
         ) : (
           <div className="space-y-2">
-            {relevantItems.map((m) => (
-              <div key={m.item.id} className="overflow-hidden rounded-xl border border-slate-200">
-                <div className="flex items-start justify-between gap-2 bg-slate-50 px-2.5 py-2">
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-slate-900">
-                      {m.item.code} · {m.item.uom ?? ""}
-                    </p>
-                    <p className="text-[10px] leading-snug text-slate-500">{m.item.title}</p>
-                  </div>
-                  <p className="shrink-0 text-xs font-bold text-slate-900">{inr(m.M)}</p>
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-[10px]">
-                    <thead className="bg-white text-slate-400">
-                      <tr>
-                        <th className="px-2 py-1 font-medium">Stage</th>
-                        <th className="px-1.5 py-1 text-right font-medium">Qty</th>
-                        <th className="px-1.5 py-1 text-right font-medium">Prev</th>
-                        <th className="px-1.5 py-1 text-right font-medium">This bill</th>
-                        <th className="px-1.5 py-1 text-right font-medium">Cum.</th>
-                        <th className="px-1.5 py-1 text-right font-medium">Rate</th>
-                        <th className="px-2 py-1 text-right font-medium">Amount</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {m.rows.map((r) => (
-                        <tr key={r.stage.id} className="border-t border-slate-100">
-                          <td className="px-2 py-1.5">
-                            <span className="font-semibold text-slate-700">
-                              {r.stage.percent_label} · {stageShortLabel(r.stage)}
-                            </span>
-                            <span className="block text-[9px] text-slate-400">{r.stage.code}</span>
-                          </td>
-                          <td className="px-1.5 py-1.5 text-right tabular-nums text-slate-600">
-                            {plainMoney(r.C, 3)}
-                          </td>
-                          <td className="px-1.5 py-1.5 text-right tabular-nums text-slate-500">
-                            {plainMoney(r.I, 3)}
-                          </td>
-                          <td
-                            className={`px-1.5 py-1.5 text-right font-semibold tabular-nums ${
-                              r.J ? "text-brand-700" : "text-slate-400"
-                            }`}
-                          >
-                            {plainMoney(r.J, 3)}
-                          </td>
-                          <td className="px-1.5 py-1.5 text-right tabular-nums text-slate-600">
-                            {plainMoney(r.K, 3)}
-                          </td>
-                          <td className="px-1.5 py-1.5 text-right tabular-nums text-slate-500">
-                            {plainMoney(num(r.stage.payable_rate), 2)}
-                          </td>
-                          <td className="px-2 py-1.5 text-right font-semibold tabular-nums text-slate-800">
-                            {r.M ? plainMoney(r.M, 2) : "—"}
-                          </td>
+            {relevantItems.map((m) => {
+              const claimedQty = Math.max(0, ...m.rows.map((r) => r.J));
+              const displayQty = claimedQty > 0 ? claimedQty : m.C;
+              return (
+                <details
+                  key={m.item.id}
+                  className="group overflow-hidden rounded-xl border border-slate-200"
+                >
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-2 bg-slate-50 px-2.5 py-2.5 active:bg-slate-100 [&::-webkit-details-marker]:hidden">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-slate-900">
+                        {m.item.code} · {shortTitle(m.item)}
+                      </p>
+                      <p className="mt-0.5 text-[10px] text-slate-500">
+                        Qty {plainMoney(displayQty, 3)} {m.item.uom ?? ""}
+                        {m.item.flat_source ? "" : ""}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <div className="text-right">
+                        <p className="text-[9px] font-semibold uppercase tracking-wide text-slate-400">
+                          This bill
+                        </p>
+                        <p className="text-xs font-bold text-slate-900">{inr(m.M)}</p>
+                      </div>
+                      <span className="text-xs text-slate-400 transition group-open:rotate-180">▾</span>
+                    </div>
+                  </summary>
+                  <div className="overflow-x-auto border-t border-slate-100">
+                    <table className="w-full text-left text-[10px]">
+                      <thead className="bg-white text-slate-400">
+                        <tr>
+                          <th className="px-2 py-1 font-medium">Stage</th>
+                          <th className="px-1.5 py-1 text-right font-medium">Qty</th>
+                          <th className="px-1.5 py-1 text-right font-medium">Prev</th>
+                          <th className="px-1.5 py-1 text-right font-medium">This bill</th>
+                          <th className="px-1.5 py-1 text-right font-medium">Cum.</th>
+                          <th className="px-1.5 py-1 text-right font-medium">Rate</th>
+                          <th className="px-2 py-1 text-right font-medium">Amount</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            ))}
+                      </thead>
+                      <tbody>
+                        {m.rows.map((r) => (
+                          <tr key={r.stage.id} className="border-t border-slate-100">
+                            <td className="px-2 py-1.5">
+                              <span className="font-semibold text-slate-700">
+                                {r.stage.percent_label} · {stageShortLabel(r.stage)}
+                              </span>
+                              {r.stage.is_retention ? (
+                                <span className="ml-1 rounded bg-amber-50 px-1 py-0.5 text-[8px] font-semibold text-amber-700">
+                                  Held back
+                                </span>
+                              ) : null}
+                              <span className="block text-[9px] text-slate-400">{r.stage.code}</span>
+                            </td>
+                            <td className="px-1.5 py-1.5 text-right tabular-nums text-slate-600">
+                              {plainMoney(r.C, 3)}
+                            </td>
+                            <td className="px-1.5 py-1.5 text-right tabular-nums text-slate-500">
+                              {plainMoney(r.I, 3)}
+                            </td>
+                            <td
+                              className={`px-1.5 py-1.5 text-right font-semibold tabular-nums ${
+                                r.J ? "text-brand-700" : "text-slate-400"
+                              }`}
+                            >
+                              {plainMoney(r.J, 3)}
+                            </td>
+                            <td className="px-1.5 py-1.5 text-right tabular-nums text-slate-600">
+                              {plainMoney(r.K, 3)}
+                            </td>
+                            <td className="px-1.5 py-1.5 text-right tabular-nums text-slate-500">
+                              {plainMoney(num(r.stage.payable_rate), 2)}
+                            </td>
+                            <td className="px-2 py-1.5 text-right font-semibold tabular-nums text-slate-800">
+                              {r.M ? plainMoney(r.M, 2) : "—"}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </details>
+              );
+            })}
           </div>
         )}
       </Card>
@@ -326,9 +357,14 @@ export function BillView({
                       <div className="min-w-0">
                         <p className="font-semibold text-slate-800">
                           {site} · {item?.code} · {stage?.percent_label} {stage ? stageShortLabel(stage) : ""}
+                          {e?.source === "auto" ? (
+                            <span className="ml-1 rounded bg-sky-100 px-1 py-0.5 text-[8px] font-bold text-sky-700">
+                              Auto
+                            </span>
+                          ) : null}
                         </p>
                         <p className="mt-0.5 line-clamp-1 text-[10px] text-slate-500">
-                          {item?.title}
+                          {item ? shortTitle(item) : ""}
                         </p>
                         <p className="mt-0.5 text-[10px] text-slate-400">
                           Work date {prettyDate(c.work_date ?? e?.work_date ?? null)} · Qty {plainMoney(c.qty, 3)} {item?.uom ?? ""} · Rate {plainMoney(num(c.rate), 2)}
@@ -337,12 +373,21 @@ export function BillView({
                       <div className="shrink-0 text-right">
                         <p className="font-bold text-slate-900">{inr(num(c.amount))}</p>
                         {editable ? (
-                          <button
-                            onClick={() => onRemoveClaim(c)}
-                            className="mt-1 text-[10px] font-semibold text-red-600 underline"
-                          >
-                            Remove
-                          </button>
+                          e?.source === "auto" && onRemoveAutoEntry ? (
+                            <button
+                              onClick={() => onRemoveAutoEntry(e)}
+                              className="mt-1 text-[10px] font-semibold text-red-600 underline"
+                            >
+                              Remove auto
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => onRemoveClaim(c)}
+                              className="mt-1 text-[10px] font-semibold text-red-600 underline"
+                            >
+                              Remove
+                            </button>
+                          )
                         ) : null}
                       </div>
                     </div>

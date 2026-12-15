@@ -13,20 +13,25 @@ import {
   deleteClaimLine,
   finaliseBillDb,
   markBillSentDb,
+  removeAutoEntry,
   saveBlob,
   setBillExcelPath,
   uploadExportFile,
 } from "../lib/billingDb";
+import { runBillingAutoSync } from "../lib/billingAuto";
 import {
   computeBillModel,
   inr,
   num,
   pendingStageClaims,
+  plainMoney,
   prettyDate,
   prettyPeriod,
   requiredDocsForBill,
+  shortTitle,
   stageShortLabel,
   statusTone,
+  type BillingAutoExclusion,
   type BillingBill,
   type BillingClaimLine,
   type BillingContract,
@@ -73,6 +78,7 @@ export function BillingPage() {
   const { rows: documents, loading: lDocs, refetch: refetchDocs } = useTable<BillingDocument>("billing_documents");
   const { rows: openingRows, loading: lOpeningRows } = useTable<BillingOpeningRow>("billing_opening_rows");
   const { rows: siteAliases, loading: lAliases } = useTable<BillingSiteAlias>("billing_site_aliases");
+  const { rows: autoExclusions, loading: lAutoEx, refetch: refetchAutoEx } = useTable<BillingAutoExclusion>("billing_auto_exclusions");
   const { rows: locations, loading: lLocations } = useTable<WorkLocation>("locations", { orderColumn: "name" });
   const { rows: flats, loading: lFlats } = useTable<SiteFlat>("site_flats");
   const { rows: records, loading: lRecords } = useTable<MeterRecord>("meter_records");
@@ -83,13 +89,13 @@ export function BillingPage() {
   const [pendingClaim, setPendingClaim] = useState<PendingStageClaim | null>(null);
   const [uploadDoc, setUploadDoc] = useState<RequiredDoc | null>(null);
   const [confirmFinalise, setConfirmFinalise] = useState(false);
-  const [showAllPending, setShowAllPending] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(true);
   const [autoRunning, setAutoRunning] = useState(false);
   const autoTriedRef = useRef<Set<string>>(new Set());
+  const autoSyncRunningRef = useRef(false);
 
   useBackLayer(!!viewBillId, () => setViewBillId(null));
 
@@ -113,8 +119,14 @@ export function BillingPage() {
   }, [refetchBills]);
 
   const refreshAll = useCallback(async () => {
-    await Promise.all([refetchBills(), refetchEntries(), refetchClaims(), refetchDocs()]);
-  }, [refetchBills, refetchEntries, refetchClaims, refetchDocs]);
+    await Promise.all([
+      refetchBills(),
+      refetchEntries(),
+      refetchClaims(),
+      refetchDocs(),
+      refetchAutoEx(),
+    ]);
+  }, [refetchBills, refetchEntries, refetchClaims, refetchDocs, refetchAutoEx]);
 
   const orderedContracts = useMemo(
     () =>
@@ -129,7 +141,7 @@ export function BillingPage() {
 
   const loading =
     lContracts || lItems || lStages || lOpening || lBills || lEntries || lClaims || lRules || lDocs ||
-    lOpeningRows || lAliases || lLocations || lFlats || lRecords || syncing;
+    lOpeningRows || lAliases || lAutoEx || lLocations || lFlats || lRecords || syncing;
 
   const contractBills = useMemo(
     () =>
@@ -202,6 +214,58 @@ export function BillingPage() {
     }).sort((a, b) => b.potential - a.potential || a.item.code.localeCompare(b.item.code));
   }, [contract, openBill, entries, claimLines, items, stages, openingStages]);
 
+  // Auto-add eligible supervisor/app work into the current open draft (LMC domestic kit + conversions).
+  useEffect(() => {
+    if (!contract || !openBill || !profile || loading) return;
+    if (contract.key !== "amar_katke_lmc") return;
+    if (autoSyncRunningRef.current) return;
+    autoSyncRunningRef.current = true;
+    (async () => {
+      try {
+        const added = await runBillingAutoSync({
+          contractKey: contract.key,
+          billId: openBill.id,
+          profileId: profile.id,
+          items,
+          stages,
+          locations,
+          aliases: siteAliases,
+          flats,
+          records,
+          openingRows,
+          entries,
+          exclusions: autoExclusions,
+        });
+        if (added > 0) {
+          setNotice(
+            `${added} work batch${added === 1 ? "" : "es"} auto-added from app records to ${openBill.ra_no}.`,
+          );
+          await refreshAll();
+        }
+      } catch (e) {
+        // Auto-sync must never block billing; manual entry and review still work.
+        console.warn("billing auto-sync failed", e);
+      } finally {
+        autoSyncRunningRef.current = false;
+      }
+    })();
+  }, [
+    contract,
+    openBill,
+    profile,
+    loading,
+    items,
+    stages,
+    locations,
+    siteAliases,
+    flats,
+    records,
+    openingRows,
+    entries,
+    autoExclusions,
+    refreshAll,
+  ]);
+
   // When a period closes, the ready bill's draft workbook is built automatically
   // in the background the first time the owner opens Billing (or immediately
   // after finalise). Also keeps the stored export current for archive.
@@ -253,6 +317,31 @@ export function BillingPage() {
   const openModel = openBill ? models.get(openBill.id) ?? null : null;
   const openDocs = openBill ? requiredDocsByBill.get(openBill.id) ?? [] : [];
   const openClaims = openBill ? claimLines.filter((c) => c.bill_id === openBill.id) : [];
+
+  const openEntryById = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
+  const autoGroups = useMemo(() => {
+    if (!openBill) return [] as { entry: BillingWorkEntry; item: BillingItem | undefined; amount: number }[];
+    const map = new Map<string, { entry: BillingWorkEntry; item: BillingItem | undefined; amount: number }>();
+    for (const c of claimLines) {
+      if (c.bill_id !== openBill.id) continue;
+      const e = openEntryById.get(c.entry_id);
+      if (!e || e.source !== "auto") continue;
+      const cur = map.get(e.id) ?? {
+        entry: e,
+        item: items.find((i) => i.id === e.item_id),
+        amount: 0,
+      };
+      cur.amount += num(c.amount);
+      map.set(e.id, cur);
+    }
+    return [...map.values()].sort((a, b) => {
+      const la = locations.find((l) => l.id === a.entry.location_id)?.name ?? "";
+      const lb = locations.find((l) => l.id === b.entry.location_id)?.name ?? "";
+      return la.localeCompare(lb) || (a.item?.code ?? "").localeCompare(b.item?.code ?? "");
+    });
+  }, [openBill, claimLines, openEntryById, items, locations]);
+  const baselinePending = pending.filter((pc) => pc.entry.source === "baseline");
+  const newPending = pending.filter((pc) => pc.entry.source !== "baseline");
 
   const buildModelArgs = (bill: BillingBill) => ({
     contract: contract!,
@@ -368,6 +457,34 @@ export function BillingPage() {
     }
   };
 
+  const handleRemoveAutoEntry = async (entry: BillingWorkEntry) => {
+    if (busy || !contract || !profile) return;
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(
+        "Remove this auto-added batch from the draft? It will not be auto-added again in this bill.",
+      )
+    ) {
+      return;
+    }
+    setBusy("remove");
+    setError(null);
+    try {
+      await removeAutoEntry({
+        entry,
+        billId: entry.bill_id,
+        contractKey: contract.key,
+        profileId: profile.id,
+      });
+      await refreshAll();
+      setNotice("Auto-added batch removed from the draft.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not remove the auto-added batch.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const doFinalise = async () => {
     if (!contract || !selectedBill || !selectedModel || !profile || busy) return;
     if (selectedBill.status !== "ready") return;
@@ -459,6 +576,96 @@ export function BillingPage() {
     }
   };
 
+  const pendingRow = (pc: PendingStageClaim, retention: boolean) => {
+    const site =
+      pc.entry.source === "baseline"
+        ? "RA-01 baseline"
+        : locations.find((l) => l.id === pc.entry.location_id)?.name ?? "—";
+    return (
+      <div
+        key={`${pc.entry.id}-${pc.stage.id}`}
+        className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 p-2.5"
+      >
+        <div className="min-w-0">
+          <p className="truncate text-xs font-semibold text-slate-800">
+            {pc.item.code} · {shortTitle(pc.item)}
+          </p>
+          <p className="truncate text-[10px] text-slate-500">
+            {pc.stage.percent_label} {stageShortLabel(pc.stage)} · {site} ·{" "}
+            {plainMoney(pc.remaining, pc.remaining % 1 === 0 ? 0 : 3)} {pc.item.uom ?? ""} ·{" "}
+            {inr(pc.potential)}
+          </p>
+        </div>
+        {retention ? (
+          <button
+            type="button"
+            onClick={() => setPendingClaim(pc)}
+            disabled={!openBill}
+            className="shrink-0 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[10px] font-semibold text-slate-500 active:bg-slate-100 disabled:opacity-40"
+          >
+            Claim anyway
+          </button>
+        ) : (
+          <Button
+            onClick={() => setPendingClaim(pc)}
+            disabled={!openBill}
+            className="shrink-0 px-3 py-1.5 text-[11px]"
+          >
+            Claim
+          </Button>
+        )}
+      </div>
+    );
+  };
+
+  const pendingSection = (title: string, list: PendingStageClaim[]) => {
+    if (list.length === 0) return null;
+    const claimable = list.filter((pc) => !pc.stage.is_retention);
+    const held = list.filter((pc) => pc.stage.is_retention);
+    const claimableAmt = claimable.reduce((s, p) => s + p.potential, 0);
+    const heldAmt = held.reduce((s, p) => s + p.potential, 0);
+    const total = claimableAmt + heldAmt;
+    return (
+      <details key={title} className="group rounded-2xl bg-white shadow-sm ring-1 ring-slate-100">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 p-3 active:bg-slate-50 [&::-webkit-details-marker]:hidden">
+          <div className="min-w-0">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-brand-700">{title}</p>
+            <p className="mt-0.5 text-sm font-bold text-slate-900">
+              {inr(total)} <span className="text-[11px] font-medium text-slate-500">pending</span>
+            </p>
+            <p className="text-[10px] text-slate-500">
+              {claimableAmt > 0 ? `${inr(claimableAmt)} claimable now` : "Nothing claimable now"}
+              {heldAmt > 0 ? ` · ${inr(heldAmt)} held back (last %)` : ""}
+            </p>
+          </div>
+          <span className="shrink-0 text-xs text-slate-400 transition group-open:rotate-180">▾</span>
+        </summary>
+        <div className="space-y-2 border-t border-slate-100 p-3">
+          {claimable.length > 0 ? (
+            <div className="space-y-1.5">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700">
+                Claimable now
+              </p>
+              {claimable.map((pc) => pendingRow(pc, false))}
+            </div>
+          ) : (
+            <p className="text-[11px] text-slate-400">
+              No claimable non-retention stages pending.
+            </p>
+          )}
+          {held.length > 0 ? (
+            <div className="space-y-1.5">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-amber-700">
+                Held back — last % (usually paid at contract completion)
+              </p>
+              {held.map((pc) => pendingRow(pc, true))}
+            </div>
+          ) : null}
+        </div>
+      </details>
+    );
+  };
+
   if (loading) return <Spinner />;
   if (!contract) return <Empty title="Billing not configured" hint="No billing contracts found." />;
 
@@ -508,6 +715,7 @@ export function BillingPage() {
           onBack={() => setViewBillId(null)}
           onUpload={(d) => setUploadDoc(d)}
           onRemoveClaim={(line) => void handleRemoveClaim(line)}
+          onRemoveAutoEntry={(entry) => void handleRemoveAutoEntry(entry)}
           onFinalise={() => setConfirmFinalise(true)}
           onMarkSent={() => void handleMarkSent(selectedBill)}
           onClosePeriod={() => void handleClosePeriod()}
@@ -686,6 +894,37 @@ export function BillingPage() {
             {openClaims.length} claim{openClaims.length === 1 ? "" : "s"} in this draft · Up to
             previous {inr(openModel.totals.prevTaxable)} · Cumulative {inr(openModel.totals.cumulativeTaxable)}
           </p>
+          <p className="text-[11px] text-slate-500">
+            Retention held back to date: <b className="text-slate-700">{inr(openModel.totals.retentionHeld)}</b>{" "}
+            <span className="text-slate-400">(last % — payable at contract completion)</span>
+          </p>
+
+          {autoGroups.length > 0 ? (
+            <details className="rounded-xl bg-sky-50 p-2.5">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
+                <span className="text-[11px] font-semibold text-sky-900">
+                  Auto-added from app · {autoGroups.length} batch{autoGroups.length === 1 ? "" : "es"} ·{" "}
+                  {inr(autoGroups.reduce((s, g) => s + g.amount, 0))}
+                </span>
+                <span className="shrink-0 text-[10px] text-sky-700">tap to view</span>
+              </summary>
+              <div className="mt-2 space-y-1">
+                {autoGroups.map((g) => (
+                  <div
+                    key={g.entry.id}
+                    className="flex items-center justify-between gap-2 text-[10px] text-sky-900"
+                  >
+                    <span className="min-w-0 truncate">
+                      {locations.find((l) => l.id === g.entry.location_id)?.name ?? "Site"} ·{" "}
+                      {g.item?.code} {g.item ? shortTitle(g.item) : ""} · Qty{" "}
+                      {plainMoney(g.entry.qty, 3)} {g.item?.uom ?? ""}
+                    </span>
+                    <span className="shrink-0 font-semibold">{inr(g.amount)}</span>
+                  </div>
+                ))}
+              </div>
+            </details>
+          ) : null}
 
           <div className="grid grid-cols-2 gap-2">
             <Button variant="secondary" onClick={() => setViewBillId(openBill.id)} className="py-2.5">
@@ -700,60 +939,8 @@ export function BillingPage() {
         <Empty title="No open draft" hint="Billing sync did not find an open bill." />
       )}
 
-      {pending.length > 0 ? (
-        <Card className="space-y-2 p-3">
-          <div className="flex items-center justify-between">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-brand-700">
-              Pending stage claims
-            </p>
-            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-              {pending.length}
-            </span>
-          </div>
-          <p className="text-[11px] text-slate-500">
-            Work already measured with percentages still unclaimed. Claim them into the current draft.
-          </p>
-          <div className="space-y-1.5">
-            {(showAllPending ? pending : pending.slice(0, 5)).map((pc) => {
-              const site =
-                pc.entry.source === "baseline"
-                  ? "RA-01 baseline"
-                  : locations.find((l) => l.id === pc.entry.location_id)?.name ?? "—";
-              return (
-                <div
-                  key={`${pc.entry.id}-${pc.stage.id}`}
-                  className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 p-2.5"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-semibold text-slate-800">
-                      {pc.item.code} · {pc.stage.percent_label} {stageShortLabel(pc.stage)}
-                    </p>
-                    <p className="truncate text-[10px] text-slate-500">
-                      {site} · {num(pc.remaining).toFixed(pc.remaining % 1 === 0 ? 0 : 3)}{" "}
-                      {pc.item.uom ?? ""} available · {inr(pc.potential)}
-                    </p>
-                  </div>
-                  <Button
-                    onClick={() => setPendingClaim(pc)}
-                    disabled={!openBill}
-                    className="shrink-0 px-3 py-1.5 text-[11px]"
-                  >
-                    Claim
-                  </Button>
-                </div>
-              );
-            })}
-          </div>
-          {pending.length > 5 ? (
-            <button
-              onClick={() => setShowAllPending((v) => !v)}
-              className="w-full py-1 text-[11px] font-semibold text-brand-700 underline"
-            >
-              {showAllPending ? "Show fewer" : `Show all ${pending.length} pending stage claims`}
-            </button>
-          ) : null}
-        </Card>
-      ) : null}
+      {pendingSection("Pending from RA-01", baselinePending)}
+      {pendingSection("Pending from new work", newPending)}
 
       <Card className="space-y-2 p-3">
         <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">

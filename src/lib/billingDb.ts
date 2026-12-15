@@ -36,7 +36,7 @@ export interface CreateEntryInput {
   qty: number;
   inspection_report_no: string | null;
   remarks: string | null;
-  source: "manual" | "flat";
+  source: "manual" | "flat" | "auto";
   details: WorkEntryDetails | null;
   profileId: string;
   stages: BillingStage[];
@@ -120,6 +120,33 @@ export async function deleteClaimLine(id: string): Promise<void> {
 export async function deleteWorkEntry(id: string): Promise<void> {
   const client = requireClient();
   const { error } = await client.from("billing_work_entries").delete().eq("id", id);
+  if (error) throw error;
+}
+
+/** Remove an auto-added entry from this bill and remember the exclusion so sync won't re-add it. */
+export async function removeAutoEntry(input: {
+  entry: BillingWorkEntry;
+  billId: string;
+  contractKey: string;
+  profileId: string;
+}): Promise<void> {
+  const client = requireClient();
+  const rows = (input.entry.details?.rows ?? [])
+    .filter((r) => r.flat_id)
+    .map((r) => ({
+      contract_key: input.contractKey,
+      bill_id: input.billId,
+      item_id: input.entry.item_id,
+      flat_id: r.flat_id,
+      created_by: input.profileId,
+    }));
+  if (rows.length > 0) {
+    const { error: exErr } = await client
+      .from("billing_auto_exclusions")
+      .upsert(rows, { onConflict: "bill_id,item_id,flat_id" });
+    if (exErr) throw exErr;
+  }
+  const { error } = await client.from("billing_work_entries").delete().eq("id", input.entry.id);
   if (error) throw error;
 }
 
