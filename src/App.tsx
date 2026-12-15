@@ -14,10 +14,12 @@ import { BataPage } from "./pages/Bata";
 import { MeterDetailsPage } from "./pages/MeterDetails";
 import { MetersPage } from "./pages/Meters";
 import { PendingPage } from "./pages/Pending";
+import { BillingPage } from "./pages/Billing";
 
 const OWNER_TITLES: Record<string, { title: string; subtitle?: string }> = {
   home: { title: "Home", subtitle: "Today at a glance" },
   reports: { title: "Reports", subtitle: "Wages, payments & bata" },
+  billing: { title: "Billing", subtitle: "RA bills, claims & documents" },
   meters: { title: "Meter details", subtitle: "Gas meter records per site" },
   settings: { title: "More", subtitle: "People, sites, rates & access" },
 };
@@ -37,6 +39,7 @@ function OwnerApp() {
     <Layout tabs={OWNER_TABS} tab={tab} onTab={setTab} title={meta.title} subtitle={meta.subtitle}>
       {tab === "home" ? <HomePage /> : null}
       {tab === "reports" ? <ReportsPage /> : null}
+      {tab === "billing" ? <BillingPage /> : null}
       {tab === "meters" ? <MetersPage /> : null}
       {tab === "settings" ? <MorePage /> : null}
     </Layout>

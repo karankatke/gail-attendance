@@ -1,0 +1,472 @@
+import { useMemo, useState } from "react";
+import { Button, Card } from "../ui";
+import {
+  docTypeLabel,
+  inr,
+  num,
+  plainMoney,
+  prettyDate,
+  prettyPeriod,
+  stageShortLabel,
+  statusLabel,
+  statusTone,
+  type BillingBill,
+  type BillingClaimLine,
+  type BillingContract,
+  type BillingLocation,
+  type BillingWorkEntry,
+  type BillModel,
+  type RequiredDoc,
+} from "../../lib/billing";
+import { BILLING_DOCS_BUCKET, signedDocUrl } from "../../lib/billingDb";
+
+const BASE = import.meta.env.BASE_URL;
+
+export function BillView({
+  contract,
+  bill,
+  model,
+  requiredDocs,
+  claimLines,
+  entries,
+  locations,
+  onBack,
+  onUpload,
+  onRemoveClaim,
+  onFinalise,
+  onMarkSent,
+  onClosePeriod,
+  onDownloadExcel,
+  onDownloadPdf,
+  onDownloadZip,
+  onAddWork,
+  busy,
+  error,
+}: {
+  contract: BillingContract;
+  bill: BillingBill;
+  model: BillModel;
+  requiredDocs: RequiredDoc[];
+  claimLines: BillingClaimLine[];
+  entries: BillingWorkEntry[];
+  locations: BillingLocation[];
+  onBack: () => void;
+  onUpload: (doc: RequiredDoc) => void;
+  onRemoveClaim: (line: BillingClaimLine) => void;
+  onFinalise: () => void;
+  onMarkSent: () => void;
+  onClosePeriod?: () => void;
+  onDownloadExcel: () => void;
+  onDownloadPdf: () => void;
+  onDownloadZip: () => void;
+  onAddWork?: () => void;
+  busy: string | null;
+  error: string | null;
+}) {
+  const [showAllItems, setShowAllItems] = useState(false);
+  const [viewError, setViewError] = useState<string | null>(null);
+  const baseline = model.baseline;
+  const totals = model.totals;
+  const missing = requiredDocs.filter((d) => !d.satisfied);
+  const attached = requiredDocs.filter((d) => d.satisfied);
+  const billClaims = useMemo(() => claimLines.filter((c) => c.bill_id === bill.id), [claimLines, bill.id]);
+  const entryById = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
+  const locName = useMemo(() => new Map(locations.map((l) => [l.id, l.name])), [locations]);
+  const editable = bill.status === "open";
+  const canFinalise = bill.status === "ready";
+
+  const relevantItems = useMemo(() => {
+    const present = model.items.filter((m) => m.hasActivity);
+    if (baseline) return present;
+    const claimed = present.filter((m) => Math.abs(m.M) > 0.000001);
+    return showAllItems ? present : claimed;
+  }, [model.items, baseline, showAllItems]);
+
+  const viewDoc = async (d: RequiredDoc) => {
+    setViewError(null);
+    if (!d.file_path) return;
+    const bucket = d.source === "app_form" ? "meter-photos" : BILLING_DOCS_BUCKET;
+    const url = await signedDocUrl(d.file_path, bucket);
+    if (!url) {
+      setViewError("Could not open this file.");
+      return;
+    }
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
+
+  const originalHref = `${BASE}billing/RA-01_${contract.work_type}_printed.xlsx`;
+
+  return (
+    <div className="space-y-4">
+      <button onClick={onBack} className="text-sm font-semibold text-brand-700">
+        ← Billing
+      </button>
+
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <p className="text-lg font-bold text-slate-900">
+            {bill.ra_no} · {contract.name}
+          </p>
+          <p className="text-xs text-slate-500">
+            {prettyPeriod(bill.period_start, bill.period_end)}
+            {bill.submission_date ? ` · submitted ${prettyDate(bill.submission_date)}` : ""}
+          </p>
+        </div>
+        <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${statusTone(bill.status)}`}>
+          {statusLabel(bill.status)}
+        </span>
+      </div>
+
+      {baseline ? (
+        <Card className="space-y-2 border-l-4 border-sky-400 p-3">
+          <p className="text-xs font-semibold text-sky-800">
+            RA-01 archive · printed bill sent to GAIL
+          </p>
+          <p className="text-[11px] text-slate-500">
+            This view is reconstructed from the RA-01 baseline. The original printed workbook is
+            kept untouched.
+          </p>
+          <a
+            href={originalHref}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex rounded-xl bg-brand-700 px-3 py-2 text-xs font-semibold text-white active:bg-brand-800"
+          >
+            Download original RA-01 printed Excel
+          </a>
+        </Card>
+      ) : (
+        <Card className="space-y-2.5 p-3">
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={onDownloadExcel} disabled={!!busy} className="text-xs">
+              {busy === "excel" ? "Building Excel…" : "Download Excel"}
+            </Button>
+            <Button variant="secondary" onClick={onDownloadPdf} disabled={!!busy} className="text-xs">
+              {busy === "pdf" ? "Building PDF…" : "Annexure PDF"}
+            </Button>
+            <Button variant="secondary" onClick={onDownloadZip} disabled={!!busy} className="text-xs">
+              {busy === "zip" ? "Building ZIP…" : "Documents ZIP"}
+            </Button>
+          </div>
+          {bill.status === "open" ? (
+            <div className="space-y-1.5">
+              <p className="rounded-xl bg-slate-50 p-2.5 text-[11px] text-slate-500">
+                This period is still open — keep adding work and claims. It closes automatically at
+                00:05 IST on the 1st/16th, or you can close it now for an early RA bill.
+              </p>
+              {onAddWork ? (
+                <Button variant="secondary" onClick={onAddWork} disabled={!!busy} className="w-full text-xs">
+                  + Add work to draft
+                </Button>
+              ) : null}
+              {onClosePeriod ? (
+                <Button variant="secondary" onClick={onClosePeriod} disabled={!!busy} className="w-full text-xs">
+                  Close period now &amp; review
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+          {canFinalise ? (
+            <div className="space-y-1.5">
+              <Button
+                onClick={onFinalise}
+                disabled={!!busy || missing.length > 0}
+                className="w-full py-3"
+              >
+                {missing.length > 0
+                  ? `Finalise blocked · ${missing.length} document${missing.length === 1 ? "" : "s"} missing`
+                  : `Finalise ${bill.ra_no}`}
+              </Button>
+              <p className="text-[11px] text-slate-500">
+                The period is closed. Upload any missing documents, check the bill, then finalise.
+              </p>
+              {onAddWork ? (
+                <Button variant="secondary" onClick={onAddWork} disabled={!!busy} className="w-full text-xs">
+                  + Add work to next draft
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+          {bill.status === "finalised" ? (
+            <Button variant="secondary" onClick={onMarkSent} disabled={!!busy} className="w-full text-xs">
+              Mark as sent to GAIL
+            </Button>
+          ) : null}
+          {bill.status === "sent" ? (
+            <p className="rounded-xl bg-sky-50 p-2 text-[11px] font-medium text-sky-800">
+              Marked sent to GAIL. This bill is locked.
+            </p>
+          ) : null}
+          {error ? <p className="text-xs font-medium text-red-600">{error}</p> : null}
+        </Card>
+      )}
+
+      <Card className="space-y-2 p-3">
+        <p className="text-[10px] font-semibold uppercase tracking-wide text-brand-700">
+          Bill summary
+        </p>
+        <SummaryRow label="Contract Value (measured at 100%)" value={inr(totals.contractValue)} />
+        <SummaryRow label="Up to previous bill" value={inr(totals.prevTaxable)} />
+        <SummaryRow label="This bill value (taxable)" value={inr(totals.taxable)} strong />
+        <SummaryRow label={`IGST @ ${num(contract.igst_rate)}%`} value={inr(totals.gst)} />
+        <SummaryRow label="Total incl. GST" value={inr(totals.gross)} />
+        <SummaryRow label="Income tax + Labour cess + GST TDS" value={inr(totals.recoveries)} />
+        <div className="border-t border-slate-200 pt-2">
+          <SummaryRow label="Net payable this bill" value={inr(totals.net)} strong />
+        </div>
+        <SummaryRow label="Cumulative work (taxable)" value={inr(totals.cumulativeTaxable)} />
+        <p className="rounded-lg bg-slate-50 p-2 text-[11px] text-slate-600">
+          <b>In words:</b> {totals.amountInWords}
+        </p>
+      </Card>
+
+      <Card className="space-y-2 p-3">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-brand-700">
+            Abstract · what is being claimed
+          </p>
+          {!baseline && model.items.some((m) => m.hasActivity) ? (
+            <button
+              onClick={() => setShowAllItems((v) => !v)}
+              className="text-[10px] font-semibold text-brand-700 underline"
+            >
+              {showAllItems ? "Show this bill items only" : "Show all measured items"}
+            </button>
+          ) : null}
+        </div>
+        {relevantItems.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-xs text-slate-400">
+            Nothing claimed in this draft yet. Use “Add work to draft” or Pending stage claims.
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {relevantItems.map((m) => (
+              <div key={m.item.id} className="overflow-hidden rounded-xl border border-slate-200">
+                <div className="flex items-start justify-between gap-2 bg-slate-50 px-2.5 py-2">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-900">
+                      {m.item.code} · {m.item.uom ?? ""}
+                    </p>
+                    <p className="text-[10px] leading-snug text-slate-500">{m.item.title}</p>
+                  </div>
+                  <p className="shrink-0 text-xs font-bold text-slate-900">{inr(m.M)}</p>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-[10px]">
+                    <thead className="bg-white text-slate-400">
+                      <tr>
+                        <th className="px-2 py-1 font-medium">Stage</th>
+                        <th className="px-1.5 py-1 text-right font-medium">Qty</th>
+                        <th className="px-1.5 py-1 text-right font-medium">Prev</th>
+                        <th className="px-1.5 py-1 text-right font-medium">This bill</th>
+                        <th className="px-1.5 py-1 text-right font-medium">Cum.</th>
+                        <th className="px-1.5 py-1 text-right font-medium">Rate</th>
+                        <th className="px-2 py-1 text-right font-medium">Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {m.rows.map((r) => (
+                        <tr key={r.stage.id} className="border-t border-slate-100">
+                          <td className="px-2 py-1.5">
+                            <span className="font-semibold text-slate-700">
+                              {r.stage.percent_label} · {stageShortLabel(r.stage)}
+                            </span>
+                            <span className="block text-[9px] text-slate-400">{r.stage.code}</span>
+                          </td>
+                          <td className="px-1.5 py-1.5 text-right tabular-nums text-slate-600">
+                            {plainMoney(r.C, 3)}
+                          </td>
+                          <td className="px-1.5 py-1.5 text-right tabular-nums text-slate-500">
+                            {plainMoney(r.I, 3)}
+                          </td>
+                          <td
+                            className={`px-1.5 py-1.5 text-right font-semibold tabular-nums ${
+                              r.J ? "text-brand-700" : "text-slate-400"
+                            }`}
+                          >
+                            {plainMoney(r.J, 3)}
+                          </td>
+                          <td className="px-1.5 py-1.5 text-right tabular-nums text-slate-600">
+                            {plainMoney(r.K, 3)}
+                          </td>
+                          <td className="px-1.5 py-1.5 text-right tabular-nums text-slate-500">
+                            {plainMoney(num(r.stage.payable_rate), 2)}
+                          </td>
+                          <td className="px-2 py-1.5 text-right font-semibold tabular-nums text-slate-800">
+                            {r.M ? plainMoney(r.M, 2) : "—"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+
+      {!baseline ? (
+        <Card className="space-y-2 p-3">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-brand-700">
+            Claims in this bill ({billClaims.length})
+          </p>
+          {billClaims.length === 0 ? (
+            <p className="text-xs text-slate-400">No claim lines added to this bill yet.</p>
+          ) : (
+            <div className="space-y-1.5">
+              {billClaims.map((c) => {
+                const e = entryById.get(c.entry_id);
+                const item = model.items.find((m) => m.item.id === c.item_id)?.item;
+                const stage = model.rows.find((r) => r.stage.id === c.stage_id)?.stage;
+                const site = c.location_id ? locName.get(c.location_id) ?? "Site" : "RA-01 baseline";
+                return (
+                  <div key={c.id} className="rounded-xl bg-slate-50 p-2.5 text-[11px]">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-slate-800">
+                          {site} · {item?.code} · {stage?.percent_label} {stage ? stageShortLabel(stage) : ""}
+                        </p>
+                        <p className="mt-0.5 line-clamp-1 text-[10px] text-slate-500">
+                          {item?.title}
+                        </p>
+                        <p className="mt-0.5 text-[10px] text-slate-400">
+                          Work date {prettyDate(c.work_date ?? e?.work_date ?? null)} · Qty {plainMoney(c.qty, 3)} {item?.uom ?? ""} · Rate {plainMoney(num(c.rate), 2)}
+                        </p>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <p className="font-bold text-slate-900">{inr(num(c.amount))}</p>
+                        {editable ? (
+                          <button
+                            onClick={() => onRemoveClaim(c)}
+                            className="mt-1 text-[10px] font-semibold text-red-600 underline"
+                          >
+                            Remove
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Card>
+      ) : null}
+
+      {!baseline ? (
+        <Card className="space-y-2 p-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-brand-700">
+              Required documents
+            </p>
+            <span
+              className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                missing.length === 0
+                  ? "bg-emerald-50 text-emerald-700"
+                  : "bg-amber-50 text-amber-800"
+              }`}
+            >
+              {attached.length}/{requiredDocs.length} attached
+            </span>
+          </div>
+          {requiredDocs.length === 0 ? (
+            <p className="text-xs text-slate-400">
+              No supporting documents are required for the items claimed in this bill.
+            </p>
+          ) : (
+            <>
+              {missing.length > 0 ? (
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-semibold text-amber-800">
+                    Missing ({missing.length}) — upload before finalising
+                  </p>
+                  {viewError ? <p className="text-[11px] text-red-600">{viewError}</p> : null}
+                  {missing.map((d) => (
+                    <div
+                      key={d.key}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 p-2.5"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-amber-900">
+                          {d.label || docTypeLabel(d.doc_type)}
+                        </p>
+                        <p className="truncate text-[10px] text-amber-800">
+                          {d.site_name} · {d.item_code}
+                          {d.flat_label ? ` · Flat ${d.flat_label}` : " · entry"}
+                        </p>
+                      </div>
+                      <Button onClick={() => onUpload(d)} className="shrink-0 px-3 py-1.5 text-[11px]">
+                        Upload
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="rounded-xl bg-emerald-50 p-2.5 text-xs font-semibold text-emerald-800">
+                  All required documents attached. Bill is ready to finalise.
+                </p>
+              )}
+              {attached.length > 0 ? (
+                <details className="rounded-xl border border-slate-200 p-2.5">
+                  <summary className="cursor-pointer text-[11px] font-semibold text-slate-600">
+                    Attached documents ({attached.length})
+                  </summary>
+                  <div className="mt-2 space-y-1.5">
+                    {attached.map((d) => (
+                      <div key={d.key} className="flex items-center justify-between gap-2 text-[11px]">
+                        <div className="min-w-0">
+                          <p className="font-medium text-slate-700">
+                            {d.label || docTypeLabel(d.doc_type)}
+                          </p>
+                          <p className="truncate text-[10px] text-slate-400">
+                            {d.site_name} · {d.item_code}
+                            {d.flat_label ? ` · Flat ${d.flat_label}` : ""} ·{" "}
+                            {d.source === "app_form" ? "linked from app GAIL form" : "uploaded"}
+                          </p>
+                        </div>
+                        <button
+                          onClick={() => void viewDoc(d)}
+                          className="shrink-0 rounded-lg px-2 py-1 text-[10px] font-semibold text-brand-700 active:bg-brand-50"
+                        >
+                          View
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              ) : null}
+            </>
+          )}
+        </Card>
+      ) : null}
+
+      {baseline ? (
+        <Card className="space-y-1 p-3 text-[11px] text-slate-500">
+          Baseline carried into {contract.name} RA-02: measured quantity, claimed quantity and
+          claimed amount per percentage stage are loaded from this printed RA-01. Unclaimed stages
+          (like the final 5% closure stage) appear under Pending stage claims.
+        </Card>
+      ) : null}
+    </div>
+  );
+}
+
+function SummaryRow({
+  label,
+  value,
+  strong,
+}: {
+  label: string;
+  value: string;
+  strong?: boolean;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-2 text-xs">
+      <span className="text-slate-500">{label}</span>
+      <span className={strong ? "font-bold text-slate-900" : "font-semibold text-slate-800"}>
+        {value}
+      </span>
+    </div>
+  );
+}

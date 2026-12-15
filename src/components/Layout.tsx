@@ -23,10 +23,14 @@ const METER_ICON = (
 const PENDING_ICON = (
   <path d="M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2" />
 );
+const BILLING_ICON = (
+  <path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3zM9 8h6M9 12h6M9 16h4" />
+);
 
 export const OWNER_TABS: NavTab[] = [
   { id: "home", label: "Home", icon: HOME_ICON },
   { id: "reports", label: "Reports", icon: REPORTS_ICON },
+  { id: "billing", label: "Billing", icon: BILLING_ICON },
   { id: "meters", label: "Meters", icon: METER_ICON },
   { id: "settings", label: "More", icon: MORE_ICON },
 ];

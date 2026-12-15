@@ -2,8 +2,8 @@
 
 A phone-first attendance register for laborers working across multiple sites, with two kinds of users:
 
-- **Owner** (you) - sees everything: headcount, workers, sites, wages and reports. The bottom bar has
-  four tabs: **Home, Reports, Meters, More**. Workers, sites, roles and access live inside
+- **Owner** (you) - sees everything: headcount, workers, sites, wages, reports and **Billing**. The bottom bar has
+  tabs **Home, Reports, Billing, Meters, More**. Workers, sites, roles and access live inside
   **More → People / Sites / Admin** as collapsed sections, so the page stays short.
 - **Supervisor** — marks attendance and enters **bata** (site cash) from their own phone. They never see
   rates, wages, or other supervisors' data (enforced in the database with Row Level Security).
@@ -11,6 +11,7 @@ A phone-first attendance register for laborers working across multiple sites, wi
 No app to install — it's just a website; add it to the home screen if you like.
 
 ## Features
+- **Billing (owner only)** — SOR catalogue extracted from the printed RA-01 LMC and PE bills (percentage stages, UOM, base rate and payable rate preserved). Every contract always has an open draft RA; periods close every 15 days (1st–15th, 16th–end, IST) and a new open draft starts automatically. Add work by site + SOR item + percentage(s); LMC flat-based items can pick eligible flats from the app records. Pending stage claims let later stages (e.g. final 5% closure) be claimed without re-entering work. RA-01 stays viewable/downloadable as the baseline. Required documents (meter job card + GAIL form per flat, PE pipeline drawing, GI commissioning drawing, HDD graph + depth charts, editable per item) block finalising until attached. Finalising generates the Excel workbook, combined annexure PDF and documents ZIP. Original printed bills are never modified.
 - Supervisors mark **Full / Half / Absent** for any worker at any site (including themselves).
 - One entry per worker per day: once marked, a worker leaves the "to mark" list and can't be
   re-tagged at another site. The day's entries show **who marked them**; only that person can undo
