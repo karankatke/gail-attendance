@@ -4,6 +4,7 @@ import { QuickAddModal } from "../components/billing/QuickAddModal";
 import { PendingClaimModal } from "../components/billing/PendingClaimModal";
 import { DocUploadModal } from "../components/billing/DocUploadModal";
 import { BillView } from "../components/billing/BillView";
+import { SiteWorkReview } from "../components/billing/SiteWorkReview";
 import { useTable } from "../hooks/useTable";
 import { useAuth } from "../context/AuthContext";
 import { useBackLayer } from "../lib/back";
@@ -19,18 +20,13 @@ import {
   setBillExcelPath,
   uploadExportFile,
 } from "../lib/billingDb";
-import {
-  addSiteSuggestion,
-  suggestionsForSite,
-  type SiteWorkSuggestion,
-} from "../lib/billingSiteSuggestions";
+import { suggestionsForSite, type SiteWorkSuggestion } from "../lib/billingSiteSuggestions";
 import {
   computeBillModel,
   inr,
   num,
   pendingStageClaims,
   plainMoney,
-  prettyDate,
   prettyPeriod,
   requiredDocsForBill,
   shortTitle,
@@ -62,12 +58,6 @@ import type { MeterRecord, SiteFlat, WorkLocation } from "../lib/types";
 
 function istToday(): string {
   return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
-}
-
-function nextDate(iso: string): string {
-  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
-  const dt = new Date(Date.UTC(y, (m ?? 1) - 1, (d ?? 1) + 1));
-  return dt.toISOString().slice(0, 10);
 }
 
 export function BillingPage() {
@@ -403,16 +393,24 @@ export function BillingPage() {
   };
 
   const handleClosePeriod = async () => {
-    if (!contract || busy) return;
+    if (!contract || !openBill || busy) return;
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(
+        `Finish ${openBill.ra_no} and open ${contract.name} RA-${String(openBill.ra_seq + 1).padStart(2, "0")} for the next 15-day period? ${openBill.ra_no} stays editable until you finalise it.`,
+      )
+    ) {
+      return;
+    }
     setBusy("close");
     setError(null);
     setNotice(null);
     try {
       await closePeriodNow(contract.key);
       await refreshAll();
-      setNotice(`Period closed. The bill is now ready to review and finalise.`);
+      setNotice(`${openBill.ra_no} is ready for review. The next draft is open for the next 15-day period.`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not close the period.");
+      setError(e instanceof Error ? e.message : "Could not finish the draft.");
     } finally {
       setBusy(null);
     }
@@ -494,56 +492,6 @@ export function BillingPage() {
       setNotice(`${siteName} removed from ${bill.ra_no}.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not remove the site.");
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const handleConfirmSuggestion = async (
-    bill: BillingBill,
-    locationId: string,
-    suggestion: SiteWorkSuggestion,
-  ) => {
-    if (!contract || !profile || busy) return;
-    setBusy(`sugg-${suggestion.item.id}`);
-    setError(null);
-    try {
-      await addSiteSuggestion({
-        contractKey: contract.key,
-        billId: bill.id,
-        locationId,
-        profileId: profile.id,
-        suggestion,
-      });
-      await refreshAll();
-      setNotice(`${suggestion.item.code} · ${shortTitle(suggestion.item)} added to ${bill.ra_no}.`);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not add the suggested work.");
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const handleConfirmAllSuggestions = async (bill: BillingBill, locationId: string) => {
-    if (!contract || !profile || busy) return;
-    const list = siteSuggestionsByLocation.get(locationId) ?? [];
-    if (list.length === 0) return;
-    setBusy("sugg-all");
-    setError(null);
-    try {
-      for (const suggestion of list) {
-        await addSiteSuggestion({
-          contractKey: contract.key,
-          billId: bill.id,
-          locationId,
-          profileId: profile.id,
-          suggestion,
-        });
-      }
-      await refreshAll();
-      setNotice(`${list.length} suggested items added to ${bill.ra_no}.`);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not add the suggested work.");
     } finally {
       setBusy(null);
     }
@@ -714,51 +662,18 @@ export function BillingPage() {
                       </button>
                     </div>
                   </div>
-                  {suggestions.length > 0 ? (
-                    <details className="mt-2 rounded-lg bg-sky-50 p-2">
-                      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
-                        <span className="text-[10px] font-semibold text-sky-900">
-                          Ready from app records · {suggestions.length} suggestion
-                          {suggestions.length === 1 ? "" : "s"}
-                        </span>
-                        <span className="shrink-0 text-[9px] text-sky-700">tap to view</span>
-                      </summary>
-                      <div className="mt-1.5 space-y-1">
-                        {suggestions.map((s) => (
-                          <div
-                            key={s.item.id}
-                            className="flex items-center justify-between gap-2 text-[10px]"
-                          >
-                            <span className="min-w-0 truncate text-sky-900">
-                              <b>{s.item.code}</b> · {shortTitle(s.item)} ·{" "}
-                              {plainMoney(s.qty, s.qty % 1 === 0 ? 0 : 3)} {s.item.uom ?? ""}
-                              <span className="text-sky-700">
-                                {" "}
-                                ({s.eligible.length} flat{s.eligible.length === 1 ? "" : "s"})
-                              </span>
-                            </span>
-                            <button
-                              type="button"
-                              disabled={!!busy}
-                              onClick={() => void handleConfirmSuggestion(bill, site.id, s)}
-                              className="shrink-0 rounded-lg bg-white px-2 py-1 text-[10px] font-bold text-sky-800 ring-1 ring-sky-200 active:bg-sky-100 disabled:opacity-40"
-                            >
-                              Add
-                            </button>
-                          </div>
-                        ))}
-                        {suggestions.length > 1 ? (
-                          <button
-                            type="button"
-                            disabled={!!busy}
-                            onClick={() => void handleConfirmAllSuggestions(bill, site.id)}
-                            className="mt-1 w-full rounded-lg bg-sky-700 py-1.5 text-[10px] font-semibold text-white active:bg-sky-800 disabled:opacity-40"
-                          >
-                            Add all suggested ({suggestions.length})
-                          </button>
-                        ) : null}
-                      </div>
-                    </details>
+                  {contract ? (
+                    <SiteWorkReview
+                      contract={contract}
+                      bill={bill}
+                      siteId={site.id}
+                      siteName={site.name}
+                      suggestions={suggestions}
+                      flats={flats}
+                      records={records}
+                      profileId={profile?.id ?? ""}
+                      onSaved={refreshAll}
+                    />
                   ) : null}
                 </div>
               );
@@ -1088,8 +1003,8 @@ export function BillingPage() {
               </p>
               <p className="text-base font-bold text-slate-900">{openBill.ra_no}</p>
               <p className="text-[11px] text-slate-500">
-                {prettyPeriod(openBill.period_start, openBill.period_end)} · closes at 00:05 IST on{" "}
-                {prettyDate(nextDate(openBill.period_end))}
+                {prettyPeriod(openBill.period_start, openBill.period_end)} · stays open until you
+                submit
               </p>
             </div>
             <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${statusTone("open")}`}>

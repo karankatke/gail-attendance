@@ -186,17 +186,18 @@ export function BillView({
           {bill.status === "open" ? (
             <div className="space-y-1.5">
               <p className="rounded-xl bg-slate-50 p-2.5 text-[11px] text-slate-500">
-                This period is still open — keep adding work and claims. It closes automatically at
-                00:05 IST on the 1st/16th, or you can close it now for an early RA bill.
+                This bill is open for its measurement period ({prettyPeriod(bill.period_start, bill.period_end)}).
+                It stays open past the period end until you finish and submit it, so you can add
+                sites, work and claims whenever you are ready.
               </p>
               {onAddWork ? (
                 <Button variant="secondary" onClick={onAddWork} disabled={!!busy} className="w-full text-xs">
-                  + Add work to draft
+                  + Add work to {bill.ra_no}
                 </Button>
               ) : null}
               {onClosePeriod ? (
                 <Button variant="secondary" onClick={onClosePeriod} disabled={!!busy} className="w-full text-xs">
-                  Close period now &amp; review
+                  Finish bill &amp; review for submission
                 </Button>
               ) : null}
             </div>
@@ -213,8 +214,8 @@ export function BillView({
                   : `Finalise ${bill.ra_no}`}
               </Button>
               <p className="text-[11px] text-slate-500">
-                The period is closed but you can still add sites, work and claims until you
-                finalise. Upload any missing documents, check the bill, then finalise.
+                You can still add sites, work and claims until you finalise. Upload any missing
+                documents, check the bill, then finalise to submit.
               </p>
               {onAddWork ? (
                 <Button variant="secondary" onClick={onAddWork} disabled={!!busy} className="w-full text-xs">

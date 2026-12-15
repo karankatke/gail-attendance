@@ -859,6 +859,9 @@ export function eligibleFlatsForItem(args: EligibleFlatsArgs): EligibleFlat[] {
     }
   }
 
+  const domesticOnlyCodes = new Set(["17", "18.a", "19.a", "26", "13.2.a"]);
+  const commercialOnlyCodes = new Set(["23", "24", "19.c", "13.2.c"]);
+
   const out: EligibleFlat[] = [];
   for (const flat of flats) {
     if (!flat.active || flat.location_id !== locationId) continue;
@@ -868,6 +871,11 @@ export function eligibleFlatsForItem(args: EligibleFlatsArgs): EligibleFlat[] {
     const house = norm(flat.flat_number);
     const bp = norm(flat.bp_number);
     if ((house && baselineHouses.has(house)) || (bp && baselineBps.has(bp))) continue;
+
+    // Domestic flats use the domestic kit; commercial/industrial flats use commercial items.
+    const isCommercial = (flat.connection_type ?? "domestic") !== "domestic";
+    if (isCommercial && domesticOnlyCodes.has(item.code)) continue;
+    if (!isCommercial && commercialOnlyCodes.has(item.code)) continue;
 
     const meterDone = !!rec.meter_piping_done_at && flat.work_scope !== "conversion_only";
     const conversionDone = !!rec.conversion_done_at;

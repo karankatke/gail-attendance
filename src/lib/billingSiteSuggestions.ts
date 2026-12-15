@@ -10,8 +10,21 @@ import {
 } from "./billing";
 import type { MeterRecord, SiteFlat } from "./types";
 
-/** Domestic full-LMC kit + conversion suggestions shown inside a site added to a bill. */
-export const LMC_SITE_KIT_CODES = ["17", "18.a", "19.a", "20", "27", "16", "13.2.a", "26"];
+/** LMC kit + conversion item codes shown in the site work review. Connection type filters which apply. */
+export const LMC_SITE_KIT_CODES = [
+  "17",
+  "18.a",
+  "19.a",
+  "20",
+  "27",
+  "16",
+  "13.2.a",
+  "26",
+  "23",
+  "24",
+  "19.c",
+  "13.2.c",
+];
 
 export interface SiteWorkSuggestion {
   item: BillingItem;
@@ -118,4 +131,43 @@ export async function addSiteSuggestion(args: {
     profileId,
     stages: suggestion.stages,
   });
+}
+
+/** Owner picked specific flats for each item in the site work review. Nothing is added without this. */
+export async function addSelectedSiteWork(args: {
+  contractKey: string;
+  billId: string;
+  locationId: string;
+  profileId: string;
+  groups: { suggestion: SiteWorkSuggestion; flats: EligibleFlat[] }[];
+}): Promise<number> {
+  const { contractKey, billId, locationId, profileId, groups } = args;
+  let added = 0;
+  for (const { suggestion, flats } of groups) {
+    if (flats.length === 0) continue;
+    const qty = flats.reduce((sum, e) => sum + num(e.qty), 0);
+    if (!(qty > 0)) continue;
+    const dates = flats
+      .map((e) => e.detail.date)
+      .filter((d): d is string => !!d)
+      .sort();
+    const workDate =
+      dates.length > 0 ? dates[dates.length - 1] : suggestion.workDate || todayISO();
+    await createWorkEntryWithClaims({
+      contract_key: contractKey,
+      bill_id: billId,
+      location_id: locationId,
+      item: suggestion.item,
+      work_date: workDate,
+      qty,
+      inspection_report_no: null,
+      remarks: "Added from site work review",
+      source: "flat",
+      details: { rows: flats.map((e) => e.detail) },
+      profileId,
+      stages: suggestion.stages,
+    });
+    added += 1;
+  }
+  return added;
 }
