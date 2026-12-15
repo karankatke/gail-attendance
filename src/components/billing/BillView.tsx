@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { Button, Card } from "../ui";
+import { Button, Card, CollapsibleCard } from "../ui";
 import {
   docTypeLabel,
   inr,
@@ -133,31 +133,34 @@ export function BillView({
 
   return (
     <div className="space-y-4">
-      <button onClick={onBack} className="text-sm font-semibold text-brand-700">
+      <button
+        onClick={onBack}
+        className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs font-semibold text-brand-700 shadow-sm ring-1 ring-slate-200 active:bg-brand-50"
+      >
         ← Billing
       </button>
 
-      <div className="flex flex-wrap items-start justify-between gap-2">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-lg font-bold text-slate-900">
+          <p className="text-xl font-bold text-slate-900">
             {bill.ra_no} · {contract.name}
           </p>
-          <p className="text-xs text-slate-500">
+          <p className="mt-0.5 text-xs text-slate-500">
             {prettyPeriod(bill.period_start, bill.period_end)}
             {bill.submission_date ? ` · submitted ${prettyDate(bill.submission_date)}` : ""}
           </p>
         </div>
-        <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${statusTone(bill.status)}`}>
+        <span className={`rounded-full px-3 py-1 text-[11px] font-bold ${statusTone(bill.status)}`}>
           {statusLabel(bill.status)}
         </span>
       </div>
 
       {baseline ? (
-        <Card className="space-y-2 border-l-4 border-sky-400 p-3">
-          <p className="text-xs font-semibold text-sky-800">
+        <Card className="space-y-3 border-l-4 border-sky-400 p-4">
+          <p className="text-sm font-bold text-sky-800">
             RA-01 archive · printed bill sent to GAIL
           </p>
-          <p className="text-[11px] text-slate-500">
+          <p className="text-xs leading-relaxed text-slate-500">
             This view is reconstructed from the RA-01 baseline. The original printed workbook is
             kept untouched.
           </p>
@@ -165,45 +168,47 @@ export function BillView({
             href={originalHref}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex rounded-xl bg-brand-700 px-3 py-2 text-xs font-semibold text-white active:bg-brand-800"
+            className="inline-flex rounded-xl bg-brand-700 px-4 py-2.5 text-xs font-semibold text-white active:bg-brand-800"
           >
             Download original RA-01 printed Excel
           </a>
         </Card>
       ) : (
-        <Card className="space-y-2.5 p-3">
-          <div className="flex flex-wrap gap-2">
-            <Button onClick={onDownloadExcel} disabled={!!busy} className="text-xs">
+        <Card className="space-y-4 p-4">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+            <Button onClick={onDownloadExcel} disabled={!!busy} className="w-full py-2.5 text-xs">
               {busy === "excel" ? "Building Excel…" : "Download Excel"}
             </Button>
-            <Button variant="secondary" onClick={onDownloadPdf} disabled={!!busy} className="text-xs">
+            <Button variant="secondary" onClick={onDownloadPdf} disabled={!!busy} className="w-full py-2.5 text-xs">
               {busy === "pdf" ? "Building PDF…" : "Annexure PDF"}
             </Button>
-            <Button variant="secondary" onClick={onDownloadZip} disabled={!!busy} className="text-xs">
+            <Button variant="secondary" onClick={onDownloadZip} disabled={!!busy} className="w-full py-2.5 text-xs">
               {busy === "zip" ? "Building ZIP…" : "Documents ZIP"}
             </Button>
           </div>
           {bill.status === "open" ? (
-            <div className="space-y-1.5">
-              <p className="rounded-xl bg-slate-50 p-2.5 text-[11px] text-slate-500">
+            <div className="space-y-3">
+              <p className="rounded-2xl bg-slate-50 px-4 py-3 text-xs leading-relaxed text-slate-500 ring-1 ring-slate-100">
                 This bill is open for its measurement period ({prettyPeriod(bill.period_start, bill.period_end)}).
                 It stays open past the period end until you finish and submit it, so you can add
                 sites, work and claims whenever you are ready.
               </p>
-              {onAddWork ? (
-                <Button variant="secondary" onClick={onAddWork} disabled={!!busy} className="w-full text-xs">
-                  + Add work to {bill.ra_no}
-                </Button>
-              ) : null}
-              {onClosePeriod ? (
-                <Button variant="secondary" onClick={onClosePeriod} disabled={!!busy} className="w-full text-xs">
-                  Finish bill &amp; review for submission
-                </Button>
-              ) : null}
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {onAddWork ? (
+                  <Button variant="secondary" onClick={onAddWork} disabled={!!busy} className="w-full py-2.5 text-xs">
+                    + Add work to {bill.ra_no}
+                  </Button>
+                ) : null}
+                {onClosePeriod ? (
+                  <Button variant="secondary" onClick={onClosePeriod} disabled={!!busy} className="w-full py-2.5 text-xs">
+                    Finish bill &amp; review
+                  </Button>
+                ) : null}
+              </div>
             </div>
           ) : null}
           {canFinalise ? (
-            <div className="space-y-1.5">
+            <div className="space-y-3">
               <Button
                 onClick={onFinalise}
                 disabled={!!busy || missing.length > 0}
@@ -213,24 +218,24 @@ export function BillView({
                   ? `Finalise blocked · ${missing.length} document${missing.length === 1 ? "" : "s"} missing`
                   : `Finalise ${bill.ra_no}`}
               </Button>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-xs leading-relaxed text-slate-500">
                 You can still add sites, work and claims until you finalise. Upload any missing
                 documents, check the bill, then finalise to submit.
               </p>
               {onAddWork ? (
-                <Button variant="secondary" onClick={onAddWork} disabled={!!busy} className="w-full text-xs">
+                <Button variant="secondary" onClick={onAddWork} disabled={!!busy} className="w-full py-2.5 text-xs">
                   + Add work to {bill.ra_no}
                 </Button>
               ) : null}
             </div>
           ) : null}
           {bill.status === "finalised" ? (
-            <Button variant="secondary" onClick={onMarkSent} disabled={!!busy} className="w-full text-xs">
+            <Button variant="secondary" onClick={onMarkSent} disabled={!!busy} className="w-full py-2.5 text-xs">
               Mark as sent to GAIL
             </Button>
           ) : null}
           {bill.status === "sent" ? (
-            <p className="rounded-xl bg-sky-50 p-2 text-[11px] font-medium text-sky-800">
+            <p className="rounded-2xl bg-sky-50 px-4 py-3 text-xs font-medium text-sky-800 ring-1 ring-sky-100">
               Marked sent to GAIL. This bill is locked.
             </p>
           ) : null}
@@ -238,127 +243,128 @@ export function BillView({
         </Card>
       )}
 
-      {sitesPanel ? <Card className="space-y-2 p-3">{sitesPanel}</Card> : null}
+      {sitesPanel ? <Card className="space-y-4 p-4">{sitesPanel}</Card> : null}
 
-      <Card className="space-y-2 p-3">
-        <p className="text-[10px] font-semibold uppercase tracking-wide text-brand-700">
-          Bill summary
-        </p>
-        <SummaryRow label="Contract Value (measured at 100%)" value={inr(totals.contractValue)} />
-        <SummaryRow label="Up to previous bill" value={inr(totals.prevTaxable)} />
-        <SummaryRow label="This bill value (taxable)" value={inr(totals.taxable)} strong />
-        <SummaryRow label={`IGST @ ${num(contract.igst_rate)}%`} value={inr(totals.gst)} />
-        <SummaryRow label="Total incl. GST" value={inr(totals.gross)} />
-        <SummaryRow label="Income tax + Labour cess + GST TDS" value={inr(totals.recoveries)} />
-        <div className="border-t border-slate-200 pt-2">
-          <SummaryRow label="Net payable this bill" value={inr(totals.net)} strong />
+      <CollapsibleCard title="Bill summary" subtitle="Taxes, recoveries and net payable" defaultOpen>
+        <div className="space-y-2.5">
+          <SummaryRow label="Contract Value (measured at 100%)" value={inr(totals.contractValue)} />
+          <SummaryRow label="Up to previous bill" value={inr(totals.prevTaxable)} />
+          <SummaryRow label="This bill value (taxable)" value={inr(totals.taxable)} strong />
+          <SummaryRow label={`IGST @ ${num(contract.igst_rate)}%`} value={inr(totals.gst)} />
+          <SummaryRow label="Total incl. GST" value={inr(totals.gross)} />
+          <SummaryRow label="Income tax + Labour cess + GST TDS" value={inr(totals.recoveries)} />
+          <div className="border-t border-slate-200 pt-2.5">
+            <SummaryRow label="Net payable this bill" value={inr(totals.net)} strong />
+          </div>
+          <SummaryRow label="Cumulative work (taxable)" value={inr(totals.cumulativeTaxable)} />
+          <SummaryRow label="Retention held back to date (last %)" value={inr(totals.retentionHeld)} />
+          <p className="text-[11px] leading-relaxed text-slate-400">
+            Retention is the last percentage of each SOR; normally held back and paid when the
+            contract is complete.
+          </p>
+          <p className="rounded-2xl bg-slate-50 px-4 py-3 text-xs leading-relaxed text-slate-600">
+            <b>In words:</b> {totals.amountInWords}
+          </p>
         </div>
-        <SummaryRow label="Cumulative work (taxable)" value={inr(totals.cumulativeTaxable)} />
-        <SummaryRow label="Retention held back to date (last %)" value={inr(totals.retentionHeld)} />
-        <p className="text-[10px] text-slate-400">
-          Retention is the last percentage of each SOR; normally held back and paid when the
-          contract is complete.
-        </p>
-        <p className="rounded-lg bg-slate-50 p-2 text-[11px] text-slate-600">
-          <b>In words:</b> {totals.amountInWords}
-        </p>
-      </Card>
+      </CollapsibleCard>
 
-      <Card className="space-y-2 p-3">
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-brand-700">
+      <Card className="space-y-3 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-brand-700">
             Abstract · what is being claimed
           </p>
           {!baseline && model.items.some((m) => m.hasActivity) ? (
             <button
               onClick={() => setShowAllItems((v) => !v)}
-              className="text-[10px] font-semibold text-brand-700 underline"
+              className="rounded-full bg-slate-100 px-3 py-1 text-[11px] font-semibold text-brand-700 active:bg-slate-200"
             >
               {showAllItems ? "Show this bill items only" : "Show all measured items"}
             </button>
           ) : null}
         </div>
         {relevantItems.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-xs text-slate-400">
-            Nothing claimed in this draft yet. Use “Add work to draft” or Pending stage claims.
-          </p>
+          <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-8 text-center">
+            <p className="text-sm font-semibold text-slate-500">Nothing claimed yet</p>
+            <p className="mt-1 text-xs text-slate-400">
+              Add work from the draft or claim pending stages.
+            </p>
+          </div>
         ) : (
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             {relevantItems.map((m) => {
               const claimedQty = Math.max(0, ...m.rows.map((r) => r.J));
               const displayQty = claimedQty > 0 ? claimedQty : m.C;
               return (
                 <details
                   key={m.item.id}
-                  className="group overflow-hidden rounded-xl border border-slate-200"
+                  className="group overflow-hidden rounded-2xl border border-slate-200"
                 >
-                  <summary className="flex cursor-pointer list-none items-center justify-between gap-2 bg-slate-50 px-2.5 py-2.5 active:bg-slate-100 [&::-webkit-details-marker]:hidden">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-3 bg-slate-50 px-3.5 py-3 active:bg-slate-100 [&::-webkit-details-marker]:hidden">
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-slate-900">
+                      <p className="text-sm font-bold text-slate-900">
                         {m.item.code} · {shortTitle(m.item)}
                       </p>
-                      <p className="mt-0.5 text-[10px] text-slate-500">
+                      <p className="mt-0.5 text-xs text-slate-500">
                         Qty {plainMoney(displayQty, 3)} {m.item.uom ?? ""}
-                        {m.item.flat_source ? "" : ""}
                       </p>
                     </div>
-                    <div className="flex shrink-0 items-center gap-2">
+                    <div className="flex shrink-0 items-center gap-3">
                       <div className="text-right">
-                        <p className="text-[9px] font-semibold uppercase tracking-wide text-slate-400">
+                        <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
                           This bill
                         </p>
-                        <p className="text-xs font-bold text-slate-900">{inr(m.M)}</p>
+                        <p className="text-sm font-bold tabular-nums text-slate-900">{inr(m.M)}</p>
                       </div>
                       <span className="text-xs text-slate-400 transition group-open:rotate-180">▾</span>
                     </div>
                   </summary>
                   <div className="overflow-x-auto border-t border-slate-100">
-                    <table className="w-full text-left text-[10px]">
+                    <table className="w-full min-w-[640px] text-left text-[11px]">
                       <thead className="bg-white text-slate-400">
                         <tr>
-                          <th className="px-2 py-1 font-medium">Stage</th>
-                          <th className="px-1.5 py-1 text-right font-medium">Qty</th>
-                          <th className="px-1.5 py-1 text-right font-medium">Prev</th>
-                          <th className="px-1.5 py-1 text-right font-medium">This bill</th>
-                          <th className="px-1.5 py-1 text-right font-medium">Cum.</th>
-                          <th className="px-1.5 py-1 text-right font-medium">Rate</th>
-                          <th className="px-2 py-1 text-right font-medium">Amount</th>
+                          <th className="px-3 py-2 font-medium">Stage</th>
+                          <th className="px-2 py-2 text-right font-medium">Qty</th>
+                          <th className="px-2 py-2 text-right font-medium">Prev</th>
+                          <th className="px-2 py-2 text-right font-medium">This bill</th>
+                          <th className="px-2 py-2 text-right font-medium">Cum.</th>
+                          <th className="px-2 py-2 text-right font-medium">Rate</th>
+                          <th className="px-3 py-2 text-right font-medium">Amount</th>
                         </tr>
                       </thead>
                       <tbody>
                         {m.rows.map((r) => (
                           <tr key={r.stage.id} className="border-t border-slate-100">
-                            <td className="px-2 py-1.5">
+                            <td className="px-3 py-2.5">
                               <span className="font-semibold text-slate-700">
                                 {r.stage.percent_label} · {stageShortLabel(r.stage)}
                               </span>
                               {r.stage.is_retention ? (
-                                <span className="ml-1 rounded bg-amber-50 px-1 py-0.5 text-[8px] font-semibold text-amber-700">
+                                <span className="ml-1.5 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">
                                   Held back
                                 </span>
                               ) : null}
-                              <span className="block text-[9px] text-slate-400">{r.stage.code}</span>
+                              <span className="block text-[10px] text-slate-400">{r.stage.code}</span>
                             </td>
-                            <td className="px-1.5 py-1.5 text-right tabular-nums text-slate-600">
+                            <td className="px-2 py-2.5 text-right tabular-nums text-slate-600">
                               {plainMoney(r.C, 3)}
                             </td>
-                            <td className="px-1.5 py-1.5 text-right tabular-nums text-slate-500">
+                            <td className="px-2 py-2.5 text-right tabular-nums text-slate-500">
                               {plainMoney(r.I, 3)}
                             </td>
                             <td
-                              className={`px-1.5 py-1.5 text-right font-semibold tabular-nums ${
+                              className={`px-2 py-2.5 text-right font-semibold tabular-nums ${
                                 r.J ? "text-brand-700" : "text-slate-400"
                               }`}
                             >
                               {plainMoney(r.J, 3)}
                             </td>
-                            <td className="px-1.5 py-1.5 text-right tabular-nums text-slate-600">
+                            <td className="px-2 py-2.5 text-right tabular-nums text-slate-600">
                               {plainMoney(r.K, 3)}
                             </td>
-                            <td className="px-1.5 py-1.5 text-right tabular-nums text-slate-500">
+                            <td className="px-2 py-2.5 text-right tabular-nums text-slate-500">
                               {plainMoney(num(r.stage.payable_rate), 2)}
                             </td>
-                            <td className="px-2 py-1.5 text-right font-semibold tabular-nums text-slate-800">
+                            <td className="px-3 py-2.5 text-right font-semibold tabular-nums text-slate-800">
                               {r.M ? plainMoney(r.M, 2) : "—"}
                             </td>
                           </tr>
@@ -373,21 +379,22 @@ export function BillView({
         )}
       </Card>
 
-      <Card className="space-y-2 p-3">
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-brand-700">
+      <Card className="space-y-3 p-4">
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-brand-700">
             Site-wise claims
           </p>
-          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500">
+          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-500">
             {siteGroups.length} site{siteGroups.length === 1 ? "" : "s"}
           </span>
         </div>
         {siteGroups.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-xs text-slate-400">
-            No site-wise claims for this bill yet.
-          </p>
+          <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-8 text-center">
+            <p className="text-sm font-semibold text-slate-500">No site-wise claims yet</p>
+            <p className="mt-1 text-xs text-slate-400">Claims added to this bill will appear here.</p>
+          </div>
         ) : (
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             {siteGroups.map((g) => {
               const gi = g.items
                 .filter((i) => i.code.startsWith("13.2"))
@@ -424,35 +431,35 @@ export function BillView({
                       .join(" · ") +
                     (g.items.length > 4 ? ` · +${g.items.length - 4} more` : "");
               return (
-                <details key={g.key} className="group overflow-hidden rounded-xl border border-slate-200">
-                  <summary className="flex cursor-pointer list-none items-center justify-between gap-2 bg-slate-50 px-2.5 py-2.5 active:bg-slate-100 [&::-webkit-details-marker]:hidden">
+                <details key={g.key} className="group overflow-hidden rounded-2xl border border-slate-200">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-3 bg-slate-50 px-3.5 py-3 active:bg-slate-100 [&::-webkit-details-marker]:hidden">
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-slate-900">
+                      <p className="text-sm font-bold text-slate-900">
                         {g.siteName}
                         {g.flatCount > 0 ? (
-                          <span className="ml-1 text-[10px] font-medium text-slate-500">
+                          <span className="ml-1 text-xs font-medium text-slate-500">
                             · {g.flatCount} flat{g.flatCount === 1 ? "" : "s"}
                           </span>
                         ) : null}
                       </p>
-                      <p className="mt-0.5 truncate text-[10px] text-slate-500">{qtySummary}</p>
+                      <p className="mt-0.5 truncate text-xs text-slate-500">{qtySummary}</p>
                     </div>
-                    <div className="flex shrink-0 items-center gap-2">
+                    <div className="flex shrink-0 items-center gap-3">
                       <div className="text-right">
-                        <p className="text-[9px] font-semibold uppercase tracking-wide text-slate-400">
+                        <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
                           This bill
                         </p>
-                        <p className="text-xs font-bold text-slate-900">{inr(g.amount)}</p>
+                        <p className="text-sm font-bold tabular-nums text-slate-900">{inr(g.amount)}</p>
                       </div>
                       <span className="text-xs text-slate-400 transition group-open:rotate-180">▾</span>
                     </div>
                   </summary>
-                  <div className="space-y-2.5 border-t border-slate-100 p-2.5">
-                    <div className="space-y-1">
+                  <div className="space-y-4 border-t border-slate-100 p-4">
+                    <div className="space-y-2">
                       {g.items.map((i) => (
                         <div
                           key={i.itemId}
-                          className="flex items-center justify-between gap-2 text-[11px]"
+                          className="flex items-center justify-between gap-3 text-xs"
                         >
                           <span className="min-w-0 truncate text-slate-700">
                             <b>{i.code}</b> · {i.name}
@@ -465,35 +472,35 @@ export function BillView({
                     </div>
 
                     {g.flats.length > 0 ? (
-                      <div className="overflow-x-auto rounded-lg border border-slate-200">
-                        <table className="w-full text-left text-[10px]">
+                      <div className="overflow-x-auto rounded-xl border border-slate-200">
+                        <table className="w-full min-w-[780px] text-left text-[11px]">
                           <thead className="bg-slate-50 text-slate-500">
                             <tr>
-                              <th className="px-2 py-1 font-medium">Flat</th>
-                              <th className="px-1.5 py-1 font-medium">BP</th>
-                              <th className="px-1.5 py-1 font-medium">Meter</th>
-                              <th className="px-1.5 py-1 font-medium">Make</th>
-                              <th className="px-1.5 py-1 font-medium">Side</th>
-                              <th className="px-1.5 py-1 text-right font-medium">GI (m)</th>
-                              <th className="px-1.5 py-1 text-right font-medium">MLC (m)</th>
-                              <th className="px-2 py-1 font-medium">Claimed items</th>
+                              <th className="px-3 py-2 font-medium">Flat</th>
+                              <th className="px-2 py-2 font-medium">BP</th>
+                              <th className="px-2 py-2 font-medium">Meter</th>
+                              <th className="px-2 py-2 font-medium">Make</th>
+                              <th className="px-2 py-2 font-medium">Side</th>
+                              <th className="px-2 py-2 text-right font-medium">GI (m)</th>
+                              <th className="px-2 py-2 text-right font-medium">MLC (m)</th>
+                              <th className="px-3 py-2 font-medium">Claimed items</th>
                             </tr>
                           </thead>
                           <tbody>
                             {g.flats.map((f) => (
                               <tr key={f.key} className="border-t border-slate-100">
-                                <td className="px-2 py-1 font-semibold text-slate-800">{f.flatLabel}</td>
-                                <td className="px-1.5 py-1 text-slate-500">{f.bpNo || "—"}</td>
-                                <td className="px-1.5 py-1 text-slate-500">{f.meterNo || "—"}</td>
-                                <td className="px-1.5 py-1 text-slate-500">{f.make || "—"}</td>
-                                <td className="px-1.5 py-1 text-slate-500">{f.side || "—"}</td>
-                                <td className="px-1.5 py-1 text-right tabular-nums text-slate-600">
+                                <td className="px-3 py-2.5 font-semibold text-slate-800">{f.flatLabel}</td>
+                                <td className="px-2 py-2.5 text-slate-500">{f.bpNo || "—"}</td>
+                                <td className="px-2 py-2.5 text-slate-500">{f.meterNo || "—"}</td>
+                                <td className="px-2 py-2.5 text-slate-500">{f.make || "—"}</td>
+                                <td className="px-2 py-2.5 text-slate-500">{f.side || "—"}</td>
+                                <td className="px-2 py-2.5 text-right tabular-nums text-slate-600">
                                   {f.giM ? plainMoney(f.giM, 3) : "—"}
                                 </td>
-                                <td className="px-1.5 py-1 text-right tabular-nums text-slate-600">
+                                <td className="px-2 py-2.5 text-right tabular-nums text-slate-600">
                                   {f.mlcM ? plainMoney(f.mlcM, 3) : "—"}
                                 </td>
-                                <td className="px-2 py-1 text-slate-600">{f.claimedItems.join(", ")}</td>
+                                <td className="px-3 py-2.5 text-slate-600">{f.claimedItems.join(", ")}</td>
                               </tr>
                             ))}
                           </tbody>
@@ -502,13 +509,13 @@ export function BillView({
                     ) : null}
 
                     {g.entries.length > 0 ? (
-                      <div className="space-y-1">
+                      <div className="space-y-2">
                         {g.entries.map((e) => (
                           <div
                             key={e.key}
-                            className="rounded-lg bg-slate-50 p-2 text-[10px] text-slate-600"
+                            className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600"
                           >
-                            <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center justify-between gap-3">
                               <span className="min-w-0 truncate font-semibold text-slate-800">
                                 {e.itemCode} · {e.itemName}
                               </span>
@@ -516,7 +523,7 @@ export function BillView({
                                 {inr(e.amount)}
                               </span>
                             </div>
-                            <p className="mt-0.5">
+                            <p className="mt-1 leading-relaxed">
                               {prettyDate(e.date)} · Qty {plainMoney(e.qty, 3)} {e.uom}
                               {e.inspection ? ` · Inspection ${e.inspection}` : ""}
                               {e.remarks ? ` · ${e.remarks}` : ""}
@@ -527,7 +534,7 @@ export function BillView({
                     ) : null}
 
                     {g.flats.length === 0 && g.entries.length === 0 ? (
-                      <p className="text-[11px] text-slate-400">No flat or entry detail rows.</p>
+                      <p className="text-xs text-slate-400">No flat or entry detail rows.</p>
                     ) : null}
                   </div>
                 </details>
@@ -538,39 +545,45 @@ export function BillView({
       </Card>
 
       {!baseline ? (
-        <Card className="space-y-2 p-3">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-brand-700">
-            Claims in this bill ({billClaims.length})
-          </p>
+        <CollapsibleCard
+          title="Claims in this bill"
+          subtitle={`${billClaims.length} claim line${billClaims.length === 1 ? "" : "s"} · tap to review or remove`}
+          badge={String(billClaims.length)}
+          defaultOpen={false}
+        >
           {billClaims.length === 0 ? (
-            <p className="text-xs text-slate-400">No claim lines added to this bill yet.</p>
+            <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-8 text-center">
+              <p className="text-sm font-semibold text-slate-500">No claims yet</p>
+              <p className="mt-1 text-xs text-slate-400">Add work or claim pending stages to bill.</p>
+            </div>
           ) : (
-            <div className="space-y-1.5">
+            <div className="space-y-2.5">
               {billClaims.map((c) => {
                 const e = entryById.get(c.entry_id);
                 const item = model.items.find((m) => m.item.id === c.item_id)?.item;
                 const stage = model.rows.find((r) => r.stage.id === c.stage_id)?.stage;
                 const site = c.location_id ? locName.get(c.location_id) ?? "Site" : "RA-01 baseline";
                 return (
-                  <div key={c.id} className="rounded-xl bg-slate-50 p-2.5 text-[11px]">
-                    <div className="flex items-start justify-between gap-2">
+                  <div key={c.id} className="rounded-2xl border border-slate-200 bg-white p-3.5 text-xs">
+                    <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="font-semibold text-slate-800">
-                          {site} · {item?.code} · {stage?.percent_label} {stage ? stageShortLabel(stage) : ""}
+                        <p className="text-sm font-semibold text-slate-900">
+                          {site} · {item?.code}
                         </p>
-                        <p className="mt-0.5 line-clamp-1 text-[10px] text-slate-500">
-                          {item ? shortTitle(item) : ""}
+                        <p className="mt-1 text-xs text-slate-500">
+                          {stage?.percent_label} {stage ? stageShortLabel(stage) : ""}
+                          {item ? ` · ${shortTitle(item)}` : ""}
                         </p>
-                        <p className="mt-0.5 text-[10px] text-slate-400">
+                        <p className="mt-1 text-[11px] text-slate-400">
                           Work date {prettyDate(c.work_date ?? e?.work_date ?? null)} · Qty {plainMoney(c.qty, 3)} {item?.uom ?? ""} · Rate {plainMoney(num(c.rate), 2)}
                         </p>
                       </div>
                       <div className="shrink-0 text-right">
-                        <p className="font-bold text-slate-900">{inr(num(c.amount))}</p>
+                        <p className="text-sm font-bold tabular-nums text-slate-900">{inr(num(c.amount))}</p>
                         {editable ? (
                           <button
                             onClick={() => onRemoveClaim(c)}
-                            className="mt-1 text-[10px] font-semibold text-red-600 underline"
+                            className="mt-1.5 rounded-lg px-2 py-1 text-[11px] font-semibold text-red-600 active:bg-red-50"
                           >
                             Remove
                           </button>
@@ -582,75 +595,75 @@ export function BillView({
               })}
             </div>
           )}
-        </Card>
+        </CollapsibleCard>
       ) : null}
 
       {!baseline ? (
-        <Card className="space-y-2 p-3">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-brand-700">
-              Required documents
-            </p>
-            <span
-              className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                missing.length === 0
-                  ? "bg-emerald-50 text-emerald-700"
-                  : "bg-amber-50 text-amber-800"
-              }`}
-            >
-              {attached.length}/{requiredDocs.length} attached
-            </span>
-          </div>
+        <CollapsibleCard
+          title="Required documents"
+          subtitle={
+            requiredDocs.length === 0
+              ? "No documents required for these items"
+              : missing.length > 0
+                ? `${missing.length} document${missing.length === 1 ? "" : "s"} still missing`
+                : "All required documents attached"
+          }
+          badge={`${attached.length}/${requiredDocs.length} attached`}
+          defaultOpen={missing.length > 0 || requiredDocs.length === 0}
+        >
           {requiredDocs.length === 0 ? (
-            <p className="text-xs text-slate-400">
-              No supporting documents are required for the items claimed in this bill.
-            </p>
+            <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-8 text-center">
+              <p className="text-sm font-semibold text-slate-500">No documents needed</p>
+              <p className="mt-1 text-xs text-slate-400">
+                No supporting documents are required for the items claimed in this bill.
+              </p>
+            </div>
           ) : (
-            <>
+            <div className="space-y-4">
               {missing.length > 0 ? (
-                <div className="space-y-1.5">
-                  <p className="text-[11px] font-semibold text-amber-800">
+                <div className="space-y-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-amber-800">
                     Missing ({missing.length}) — upload before finalising
                   </p>
-                  {viewError ? <p className="text-[11px] text-red-600">{viewError}</p> : null}
+                  {viewError ? <p className="text-xs text-red-600">{viewError}</p> : null}
                   {missing.map((d) => (
                     <div
                       key={d.key}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 p-2.5"
+                      className="flex items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-3.5"
                     >
                       <div className="min-w-0">
-                        <p className="text-xs font-semibold text-amber-900">
+                        <p className="text-sm font-semibold text-amber-900">
                           {d.label || docTypeLabel(d.doc_type)}
                         </p>
-                        <p className="truncate text-[10px] text-amber-800">
+                        <p className="mt-1 truncate text-xs text-amber-800">
                           {d.site_name} · {d.item_code}
                           {d.flat_label ? ` · Flat ${d.flat_label}` : " · entry"}
                         </p>
                       </div>
-                      <Button onClick={() => onUpload(d)} className="shrink-0 px-3 py-1.5 text-[11px]">
+                      <Button onClick={() => onUpload(d)} className="shrink-0 px-4 py-2 text-xs">
                         Upload
                       </Button>
                     </div>
                   ))}
                 </div>
               ) : (
-                <p className="rounded-xl bg-emerald-50 p-2.5 text-xs font-semibold text-emerald-800">
+                <p className="rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800 ring-1 ring-emerald-100">
                   All required documents attached. Bill is ready to finalise.
                 </p>
               )}
               {attached.length > 0 ? (
-                <details className="rounded-xl border border-slate-200 p-2.5">
-                  <summary className="cursor-pointer text-[11px] font-semibold text-slate-600">
+                <details className="rounded-2xl border border-slate-200">
+                  <summary className="cursor-pointer list-none px-4 py-3 text-xs font-semibold text-slate-600 active:bg-slate-50 [&::-webkit-details-marker]:hidden">
                     Attached documents ({attached.length})
                   </summary>
-                  <div className="mt-2 space-y-1.5">
+                  <div className="space-y-2.5 border-t border-slate-100 p-4">
                     {attached.map((d) => (
-                      <div key={d.key} className="flex items-center justify-between gap-2 text-[11px]">
+                      <div key={d.key} className="flex items-center justify-between gap-3 text-xs">
                         <div className="min-w-0">
-                          <p className="font-medium text-slate-700">
+                          <p className="font-semibold text-slate-700">
                             {d.label || docTypeLabel(d.doc_type)}
                           </p>
-                          <p className="truncate text-[10px] text-slate-400">
+                          <p className="mt-0.5 truncate text-[11px] text-slate-400">
                             {d.site_name} · {d.item_code}
                             {d.flat_label ? ` · Flat ${d.flat_label}` : ""} ·{" "}
                             {d.source === "app_form" ? "linked from app GAIL form" : "uploaded"}
@@ -658,7 +671,7 @@ export function BillView({
                         </div>
                         <button
                           onClick={() => void viewDoc(d)}
-                          className="shrink-0 rounded-lg px-2 py-1 text-[10px] font-semibold text-brand-700 active:bg-brand-50"
+                          className="shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold text-brand-700 active:bg-brand-50"
                         >
                           View
                         </button>
@@ -667,13 +680,13 @@ export function BillView({
                   </div>
                 </details>
               ) : null}
-            </>
+            </div>
           )}
-        </Card>
+        </CollapsibleCard>
       ) : null}
 
       {baseline ? (
-        <Card className="space-y-1 p-3 text-[11px] text-slate-500">
+        <Card className="space-y-2 p-4 text-xs leading-relaxed text-slate-500">
           Baseline carried into {contract.name} RA-02: measured quantity, claimed quantity and
           claimed amount per percentage stage are loaded from this printed RA-01. Unclaimed stages
           (like the final 5% closure stage) appear under Pending stage claims.
@@ -693,9 +706,15 @@ function SummaryRow({
   strong?: boolean;
 }) {
   return (
-    <div className="flex items-center justify-between gap-2 text-xs">
+    <div className="flex items-center justify-between gap-3 text-sm">
       <span className="text-slate-500">{label}</span>
-      <span className={strong ? "font-bold text-slate-900" : "font-semibold text-slate-800"}>
+      <span
+        className={
+          strong
+            ? "font-bold tabular-nums text-slate-900"
+            : "font-semibold tabular-nums text-slate-800"
+        }
+      >
         {value}
       </span>
     </div>

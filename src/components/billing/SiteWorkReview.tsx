@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Button } from "../ui";
+import { Button, CollapsibleCard } from "../ui";
 import {
   addSelectedSiteWork,
   type SiteWorkSuggestion,
@@ -16,9 +16,8 @@ import {
 import type { MeterRecord, SiteFlat } from "../../lib/types";
 
 /**
- * Shows everything recorded for a site from the app (flats + meter records) and lets the owner
- * choose exactly which work items/flats go into this bill's AOP. Nothing is ever auto-added:
- * every selection starts empty and is only saved when the owner taps "Add selected".
+ * Site work review: clean collapsible cards showing all recorded flat work for the site plus
+ * an explicit tap-to-select list for the AOP. Nothing is auto-added; every selection starts empty.
  */
 export function SiteWorkReview({
   contract,
@@ -103,14 +102,18 @@ export function SiteWorkReview({
     });
   };
 
-  const selectedGroups = useMemo(() => {
-    return suggestions
-      .map((suggestion) => ({
-        suggestion,
-        flats: suggestion.eligible.filter((f) => selected.has(keyOf(suggestion.item.id, f.flat.id))),
-      }))
-      .filter((g) => g.flats.length > 0);
-  }, [suggestions, selected]);
+  const selectedGroups = useMemo(
+    () =>
+      suggestions
+        .map((suggestion) => ({
+          suggestion,
+          flats: suggestion.eligible.filter((f) =>
+            selected.has(keyOf(suggestion.item.id, f.flat.id)),
+          ),
+        }))
+        .filter((g) => g.flats.length > 0),
+    [suggestions, selected],
+  );
 
   const selectedFlatCount = selectedGroups.reduce((s, g) => s + g.flats.length, 0);
 
@@ -120,6 +123,7 @@ export function SiteWorkReview({
     setError(null);
     setMessage(null);
     try {
+      const count = selectedFlatCount;
       const added = await addSelectedSiteWork({
         contractKey: contract.key,
         billId: bill.id,
@@ -129,7 +133,7 @@ export function SiteWorkReview({
       });
       setSelected(new Set());
       setMessage(
-        `${added} work item${added === 1 ? "" : "s"} (${selectedFlatCount} flat${selectedFlatCount === 1 ? "" : "s"}) added to ${bill.ra_no}.`,
+        `${added} work item${added === 1 ? "" : "s"} (${count} flat${count === 1 ? "" : "s"}) added to ${bill.ra_no}.`,
       );
       await onSaved();
     } catch (e) {
@@ -140,323 +144,380 @@ export function SiteWorkReview({
   };
 
   return (
-    <div className="mt-2 space-y-2.5 border-t border-slate-100 pt-2">
-      <div className="flex flex-wrap items-center justify-between gap-1.5">
-        <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-          Work recorded at this site
+    <div className="space-y-3">
+      {message ? (
+        <p className="rounded-2xl bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-800 ring-1 ring-emerald-100">
+          {message}
         </p>
-        <div className="flex flex-wrap gap-1">
-          <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[9px] font-semibold text-slate-600">
-            {recorded.length} flat rec{recorded.length === 1 ? "" : "s"}
-          </span>
-          <span className="rounded-full bg-emerald-50 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-700">
-            {stats.signedMeter} meter/piping signed
-          </span>
-          <span className="rounded-full bg-violet-50 px-1.5 py-0.5 text-[9px] font-semibold text-violet-700">
-            {stats.signedConversion} conversion{stats.signedConversion === 1 ? "" : "s"}
-          </span>
-          {stats.gi > 0 ? (
-            <span className="rounded-full bg-sky-50 px-1.5 py-0.5 text-[9px] font-semibold text-sky-700">
-              GI {plainMoney(stats.gi, 3)} m
-            </span>
-          ) : null}
-          {stats.mlc > 0 ? (
-            <span className="rounded-full bg-sky-50 px-1.5 py-0.5 text-[9px] font-semibold text-sky-700">
-              MLC {plainMoney(stats.mlc, 3)} m
-            </span>
-          ) : null}
-        </div>
-      </div>
+      ) : null}
+      {error ? (
+        <p className="rounded-2xl bg-red-50 px-4 py-3 text-xs font-medium text-red-700 ring-1 ring-red-100">
+          {error}
+        </p>
+      ) : null}
 
-      {recorded.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-slate-200 p-3 text-center text-[11px] text-slate-400">
-          No flat records recorded for {siteName} yet.
-        </p>
-      ) : (
-        <div className="max-h-72 overflow-auto rounded-xl border border-slate-200">
-          <table className="w-full min-w-[780px] text-left text-[10px]">
-            <thead className="sticky top-0 bg-slate-50 text-slate-500">
-              <tr>
-                <th className="px-2 py-1.5 font-medium">Flat / Consumer</th>
-                <th className="px-1.5 py-1.5 font-medium">Tower / BP</th>
-                <th className="px-1.5 py-1.5 font-medium">Meter</th>
-                <th className="px-1.5 py-1.5 font-medium">Make / Side</th>
-                <th className="px-1.5 py-1.5 text-right font-medium">GI (m)</th>
-                <th className="px-1.5 py-1.5 text-right font-medium">MLC (m)</th>
-                <th className="px-1.5 py-1.5 font-medium">Work date</th>
-                <th className="px-2 py-1.5 font-medium">Sign-off</th>
-              </tr>
-            </thead>
-            <tbody>
+      <CollapsibleCard
+        title="Recorded work at this site"
+        subtitle={`${recorded.length} flat record${recorded.length === 1 ? "" : "s"} · ${stats.signedMeter} meter/piping signed · ${stats.signedConversion} conversion${stats.signedConversion === 1 ? "" : "s"}${stats.gi > 0 ? ` · GI ${plainMoney(stats.gi, 1)} m` : ""}${stats.mlc > 0 ? ` · MLC ${plainMoney(stats.mlc, 1)} m` : ""} · tap to view all info`}
+        defaultOpen={false}
+      >
+        {recorded.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-8 text-center">
+            <p className="text-sm font-semibold text-slate-500">No flat records yet</p>
+            <p className="mt-1 text-xs text-slate-400">
+              Work recorded in the app for {siteName} will appear here.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              <RecordStat label="Flat records" value={String(recorded.length)} />
+              <RecordStat label="Meter / piping" value={`${stats.signedMeter} signed`} tone="emerald" />
+              <RecordStat
+                label="Conversions"
+                value={`${stats.signedConversion} signed`}
+                tone="violet"
+              />
+              <RecordStat
+                label="GI / MLC"
+                value={`${plainMoney(stats.gi, 1)} / ${plainMoney(stats.mlc, 1)} m`}
+                tone="sky"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
               {recorded.map(({ flat, rec }) => {
                 const commercial = (flat.connection_type ?? "domestic") !== "domestic";
                 const conversionOnly = flat.work_scope === "conversion_only";
                 const gi = num(rec.gi_pipe_length_m);
                 const mlc = num(rec.mlc_pipe_length_m);
                 return (
-                  <tr key={flat.id} className="border-t border-slate-100 align-top">
-                    <td className="px-2 py-1.5">
-                      <p className="font-bold text-slate-800">{flat.flat_number}</p>
-                      {flat.consumer_name ? (
-                        <p className="text-slate-500">{flat.consumer_name}</p>
-                      ) : null}
-                      {flat.application_no ? (
-                        <p className="text-slate-400">App {flat.application_no}</p>
-                      ) : null}
-                      {rec.remarks ? (
-                        <p
-                          className="max-w-[140px] truncate text-slate-400"
-                          title={rec.remarks}
-                        >
-                          Note: {rec.remarks}
+                  <article
+                    key={flat.id}
+                    className="rounded-2xl border border-slate-200 bg-white p-3.5"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold text-slate-900">
+                          {flat.flat_number}
                         </p>
-                      ) : null}
-                      <div className="mt-0.5 flex flex-wrap gap-1">
-                        {commercial ? (
-                          <span className="rounded bg-amber-50 px-1 py-0.5 text-[8px] font-semibold text-amber-700">
-                            Commercial
-                          </span>
-                        ) : null}
-                        {conversionOnly ? (
-                          <span className="rounded bg-violet-50 px-1 py-0.5 text-[8px] font-semibold text-violet-700">
-                            Conversion only
-                          </span>
-                        ) : null}
+                        <p className="mt-0.5 truncate text-xs text-slate-500">
+                          {flat.consumer_name || "No consumer name"}
+                        </p>
                       </div>
-                    </td>
-                    <td className="px-1.5 py-1.5 text-slate-500">
-                      <p>{flat.tower || flat.floor != null ? [flat.tower, flat.floor != null ? `Floor ${flat.floor}` : null].filter(Boolean).join(" · ") : "—"}</p>
-                      <p className="tabular-nums">{flat.bp_number || "—"}</p>
-                    </td>
-                    <td className="px-1.5 py-1.5 tabular-nums text-slate-600">
-                      {rec.meter_reading || "—"}
-                    </td>
-                    <td className="px-1.5 py-1.5 text-slate-500">
-                      <p>{rec.meter_make || "—"}</p>
-                      <p>{rec.meter_side || "—"}</p>
-                    </td>
-                    <td className="px-1.5 py-1.5 text-right tabular-nums text-slate-600">
-                      {gi ? plainMoney(gi, 3) : "—"}
-                    </td>
-                    <td className="px-1.5 py-1.5 text-right tabular-nums text-slate-600">
-                      {mlc ? plainMoney(mlc, 3) : "—"}
-                    </td>
-                    <td className="px-1.5 py-1.5 text-slate-500">
-                      {rec.work_date ? prettyDate(rec.work_date) : "—"}
-                    </td>
-                    <td className="px-2 py-1.5">
-                      <div className="flex flex-col gap-0.5">
-                        {rec.meter_piping_done_at && !conversionOnly ? (
-                          <span className="w-fit rounded bg-emerald-50 px-1 py-0.5 text-[8px] font-semibold text-emerald-700">
-                            Meter/piping ✓{" "}
-                            {prettyDate(rec.meter_piping_done_at.slice(0, 10))}
-                          </span>
-                        ) : null}
-                        {rec.conversion_done_at ? (
-                          <span className="w-fit rounded bg-violet-50 px-1 py-0.5 text-[8px] font-semibold text-violet-700">
-                            Conversion ✓ {prettyDate(rec.conversion_done_at.slice(0, 10))}
-                          </span>
-                        ) : null}
-                        {!rec.conversion_done_at &&
-                        (!rec.meter_piping_done_at || conversionOnly) ? (
-                          <span className="text-[9px] text-slate-400">Not signed off</span>
-                        ) : null}
-                        {rec.form_photo_path ? (
-                          <span className="text-[8px] text-slate-400">GAIL form linked</span>
-                        ) : null}
-                        <span className="text-[8px] text-slate-400">
-                          {rec.meter_photo_path ? "Meter photo ✓" : "No meter photo"}
-                          {" · "}
-                          {rec.valve_photo_path ? "Valve photo ✓" : "No valve photo"}
+                      <span
+                        className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold ${
+                          commercial
+                            ? "bg-amber-50 text-amber-700"
+                            : conversionOnly
+                              ? "bg-violet-50 text-violet-700"
+                              : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        {commercial ? "Commercial" : conversionOnly ? "Conversion only" : "Full LMC"}
+                      </span>
+                    </div>
+
+                    <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2.5">
+                      <FlatField label="BP No" value={flat.bp_number || "—"} />
+                      <FlatField label="Meter No" value={rec.meter_reading || "—"} />
+                      <FlatField label="Meter make" value={rec.meter_make || "—"} />
+                      <FlatField label="Side" value={rec.meter_side || "—"} />
+                      <FlatField
+                        label="GI pipe"
+                        value={gi ? `${plainMoney(gi, 3)} m` : "—"}
+                      />
+                      <FlatField
+                        label="MLC pipe"
+                        value={mlc ? `${plainMoney(mlc, 3)} m` : "—"}
+                      />
+                      <FlatField
+                        label="Work date"
+                        value={rec.work_date ? prettyDate(rec.work_date) : "—"}
+                      />
+                      <FlatField label="Application" value={flat.application_no || "—"} />
+                    </dl>
+
+                    <div className="mt-3 flex flex-wrap gap-1.5 border-t border-slate-100 pt-3">
+                      {rec.meter_piping_done_at && !conversionOnly ? (
+                        <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700">
+                          Meter/piping ✓ {prettyDate(rec.meter_piping_done_at.slice(0, 10))}
                         </span>
-                      </div>
-                    </td>
-                  </tr>
+                      ) : null}
+                      {rec.conversion_done_at ? (
+                        <span className="rounded-full bg-violet-50 px-2.5 py-1 text-[10px] font-semibold text-violet-700">
+                          Conversion ✓ {prettyDate(rec.conversion_done_at.slice(0, 10))}
+                        </span>
+                      ) : null}
+                      {!rec.conversion_done_at &&
+                      (!rec.meter_piping_done_at || conversionOnly) ? (
+                        <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold text-slate-500">
+                          Not signed off
+                        </span>
+                      ) : null}
+                      <span className="rounded-full bg-slate-50 px-2.5 py-1 text-[10px] font-medium text-slate-500">
+                        {rec.meter_photo_path ? "Meter photo ✓" : "No meter photo"}
+                      </span>
+                      <span className="rounded-full bg-slate-50 px-2.5 py-1 text-[10px] font-medium text-slate-500">
+                        {rec.valve_photo_path ? "Valve photo ✓" : "No valve photo"}
+                      </span>
+                      {rec.form_photo_path ? (
+                        <span className="rounded-full bg-sky-50 px-2.5 py-1 text-[10px] font-semibold text-sky-700">
+                          GAIL form linked
+                        </span>
+                      ) : null}
+                    </div>
+
+                    {rec.remarks ? (
+                      <p className="mt-2.5 rounded-xl bg-slate-50 px-3 py-2 text-[11px] text-slate-500">
+                        Note: {rec.remarks}
+                      </p>
+                    ) : null}
+                  </article>
                 );
               })}
-            </tbody>
-          </table>
-        </div>
-      )}
+            </div>
+          </div>
+        )}
+      </CollapsibleCard>
 
-      <div className="space-y-1.5 rounded-xl bg-slate-50 p-2">
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-            Tap work to add to {bill.ra_no} AOP
-          </p>
-          <span className="rounded-full bg-white px-2 py-0.5 text-[9px] font-semibold text-slate-500 ring-1 ring-slate-200">
-            Nothing auto-added
-          </span>
-        </div>
-
+      <CollapsibleCard
+        title={`Add work to ${bill.ra_no} AOP`}
+        subtitle={
+          suggestions.length === 0
+            ? "No pending recorded work to add"
+            : `${suggestions.length} work item${suggestions.length === 1 ? "" : "s"} available · nothing is auto-added`
+        }
+        badge={selectedFlatCount > 0 ? `${selectedFlatCount} selected` : "Select work"}
+        defaultOpen={true}
+      >
         {suggestions.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-slate-200 bg-white p-2.5 text-[11px] text-slate-500">
-            {contract.key === "amar_katke_lmc"
-              ? recorded.length > 0
-                ? "No pending app-record work left for this site. Already-added items are shown in the bill; use + Add work for manual items."
-                : "No completed flat work recorded for this site yet."
-              : "Flat-level app records are used for LMC. Use + Add work to enter manual PE/other work."}
-          </p>
+          <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-8 text-center">
+            <p className="text-sm font-semibold text-slate-500">Nothing left to add from app records</p>
+            <p className="mt-1 text-xs text-slate-400">
+              {contract.key === "amar_katke_lmc"
+                ? recorded.length > 0
+                  ? "Already-added items are in the bill above. Use + Add manual work for extra items."
+                  : "No completed flat work recorded for this site yet."
+                : "Flat-level app records apply to LMC. Use + Add manual work for PE/other entries."}
+            </p>
+          </div>
         ) : (
-          <>
-            {suggestions.map((s) => {
-              const allSelected = s.eligible.every((f) =>
-                selected.has(keyOf(s.item.id, f.flat.id)),
-              );
-              const someSelected = s.eligible.some((f) =>
-                selected.has(keyOf(s.item.id, f.flat.id)),
-              );
-              return (
-                <div
-                  key={s.item.id}
-                  className={`overflow-hidden rounded-xl bg-white ring-1 ${
-                    someSelected ? "ring-sky-300" : "ring-slate-200"
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => toggleItem(s)}
-                    className="flex w-full items-center gap-2 p-2.5 text-left active:bg-slate-50"
+          <div className="space-y-4">
+            <div className="space-y-2.5">
+              {suggestions.map((s) => {
+                const allSelected = s.eligible.every((f) =>
+                  selected.has(keyOf(s.item.id, f.flat.id)),
+                );
+                const someSelected = s.eligible.some((f) =>
+                  selected.has(keyOf(s.item.id, f.flat.id)),
+                );
+                const selectedCount = s.eligible.filter((f) =>
+                  selected.has(keyOf(s.item.id, f.flat.id)),
+                ).length;
+                return (
+                  <div
+                    key={s.item.id}
+                    className={`overflow-hidden rounded-2xl bg-white ring-1 transition ${
+                      someSelected ? "ring-brand-400 shadow-sm" : "ring-slate-200"
+                    }`}
                   >
-                    <span
-                      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[10px] font-bold ${
-                        allSelected
-                          ? "border-sky-600 bg-sky-600 text-white"
-                          : someSelected
-                            ? "border-sky-500 bg-white text-sky-600"
-                            : "border-slate-300 bg-white text-transparent"
-                      }`}
+                    <button
+                      type="button"
+                      onClick={() => toggleItem(s)}
+                      className="flex w-full items-center gap-3 p-3.5 text-left active:bg-slate-50"
                     >
-                      {allSelected ? "✓" : someSelected ? "–" : "·"}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[11px] font-bold text-slate-800">
-                        {s.item.code} · {shortTitle(s.item)}
+                      <span
+                        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border text-xs font-bold ${
+                          allSelected
+                            ? "border-brand-600 bg-brand-600 text-white"
+                            : someSelected
+                              ? "border-brand-500 bg-brand-50 text-brand-700"
+                              : "border-slate-300 bg-white text-transparent"
+                        }`}
+                      >
+                        {allSelected ? "✓" : someSelected ? "–" : "·"}
                       </span>
-                      <span className="block truncate text-[10px] text-slate-500">
-                        {s.eligible.length} flat{s.eligible.length === 1 ? "" : "s"} ·{" "}
-                        {s.eligible
-                          .slice(0, 3)
-                          .map((f) => f.flat.flat_number)
-                          .join(", ")}
-                        {s.eligible.length > 3 ? ` +${s.eligible.length - 3} more` : ""} ·{" "}
-                        {s.stages.length} stage{s.stages.length === 1 ? "" : "s"}
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold text-slate-900">
+                          {s.item.code} · {shortTitle(s.item)}
+                        </span>
+                        <span className="mt-0.5 block truncate text-xs text-slate-500">
+                          {s.eligible.length} flat{s.eligible.length === 1 ? "" : "s"} ·{" "}
+                          {s.eligible
+                            .slice(0, 3)
+                            .map((f) => f.flat.flat_number)
+                            .join(", ")}
+                          {s.eligible.length > 3 ? ` +${s.eligible.length - 3} more` : ""}
+                        </span>
                       </span>
-                    </span>
-                    <span className="shrink-0 text-right">
-                      <span className="block text-[11px] font-bold text-slate-800">
-                        {plainMoney(s.qty, s.qty % 1 === 0 ? 0 : 3)} {s.item.uom ?? ""}
+                      <span className="shrink-0 text-right">
+                        <span className="block text-sm font-bold tabular-nums text-slate-900">
+                          {plainMoney(s.qty, s.qty % 1 === 0 ? 0 : 3)} {s.item.uom ?? ""}
+                        </span>
+                        <span className="mt-0.5 block text-[10px] font-medium text-slate-400">
+                          {someSelected ? `${selectedCount} selected` : "Tap to select all"}
+                        </span>
                       </span>
-                      <span className="text-[9px] text-slate-400">tap row to select all</span>
-                    </span>
-                  </button>
-                  <details className="border-t border-slate-100">
-                    <summary className="cursor-pointer list-none px-2.5 py-1.5 text-[10px] font-semibold text-sky-700 [&::-webkit-details-marker]:hidden">
-                      View / choose individual flats ({s.eligible.length}) ▾
-                    </summary>
-                    <div className="divide-y divide-slate-100 border-t border-slate-100">
-                      {s.eligible.map((f: EligibleFlat) => {
-                        const checked = selected.has(keyOf(s.item.id, f.flat.id));
-                        return (
-                          <button
-                            type="button"
-                            key={f.flat.id}
-                            onClick={() => toggleFlat(s.item.id, f.flat.id)}
-                            className={`flex w-full items-center gap-2 px-2.5 py-1.5 text-left active:bg-slate-50 ${
-                              checked ? "bg-sky-50" : "bg-white"
-                            }`}
-                          >
-                            <span
-                              className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border text-[9px] font-bold ${
+                    </button>
+
+                    <details className="group/flats border-t border-slate-100">
+                      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2.5 text-xs font-semibold text-brand-700 active:bg-slate-50 [&::-webkit-details-marker]:hidden">
+                        <span>Choose individual flats ({s.eligible.length})</span>
+                        <span className="text-sm text-slate-400 transition group-open/flats:rotate-180">
+                          ▾
+                        </span>
+                      </summary>
+                      <div className="space-y-2 border-t border-slate-100 bg-slate-50/60 p-3">
+                        {s.eligible.map((f: EligibleFlat) => {
+                          const checked = selected.has(keyOf(s.item.id, f.flat.id));
+                          return (
+                            <button
+                              type="button"
+                              key={f.flat.id}
+                              onClick={() => toggleFlat(s.item.id, f.flat.id)}
+                              className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition active:bg-slate-50 ${
                                 checked
-                                  ? "border-sky-600 bg-sky-600 text-white"
-                                  : "border-slate-300 bg-white text-transparent"
+                                  ? "border-brand-300 bg-brand-50/50"
+                                  : "border-slate-200 bg-white"
                               }`}
                             >
-                              ✓
-                            </span>
-                            <span className="min-w-0 flex-1">
-                              <span className="block truncate text-[10px] font-semibold text-slate-800">
-                                {f.flat.flat_number}
-                                {f.flat.consumer_name ? (
-                                  <span className="font-normal text-slate-500">
-                                    {" "}
-                                    · {f.flat.consumer_name}
-                                  </span>
-                                ) : null}
+                              <span
+                                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border text-xs font-bold ${
+                                  checked
+                                    ? "border-brand-600 bg-brand-600 text-white"
+                                    : "border-slate-300 bg-white text-transparent"
+                                }`}
+                              >
+                                ✓
                               </span>
-                              <span className="block truncate text-[9px] text-slate-500">
-                                {f.detail.meter_no ? `Meter ${f.detail.meter_no} · ` : ""}
-                                {f.detail.meter_make ? `${f.detail.meter_make} · ` : ""}
-                                {f.detail.meter_side ? `${f.detail.meter_side} · ` : ""}
-                                {f.detail.date ? prettyDate(f.detail.date) : "No date"}
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate text-xs font-semibold text-slate-800">
+                                  {f.flat.flat_number}
+                                  {f.flat.consumer_name ? (
+                                    <span className="font-normal text-slate-500">
+                                      {" "}
+                                      · {f.flat.consumer_name}
+                                    </span>
+                                  ) : null}
+                                </span>
+                                <span className="mt-0.5 block truncate text-[11px] text-slate-500">
+                                  {[
+                                    f.detail.meter_no ? `Meter ${f.detail.meter_no}` : null,
+                                    f.detail.meter_make,
+                                    f.detail.meter_side,
+                                    f.detail.date ? prettyDate(f.detail.date) : "No date",
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" · ")}
+                                </span>
                               </span>
-                            </span>
-                            <span className="shrink-0 text-[10px] font-bold tabular-nums text-slate-700">
-                              {plainMoney(f.qty, f.qty % 1 === 0 ? 0 : 3)} {s.item.uom ?? ""}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </details>
+                              <span className="shrink-0 text-xs font-bold tabular-nums text-slate-800">
+                                {plainMoney(f.qty, f.qty % 1 === 0 ? 0 : 3)} {s.item.uom ?? ""}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </details>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="rounded-2xl bg-slate-50 p-3.5 ring-1 ring-slate-200/70">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-slate-900">
+                    {selectedFlatCount === 0
+                      ? "Nothing selected yet"
+                      : `${selectedGroups.length} work item${selectedGroups.length === 1 ? "" : "s"} · ${selectedFlatCount} flat${selectedFlatCount === 1 ? "" : "s"}`}
+                  </p>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Tap a work item or individual flat above to select it.
+                  </p>
                 </div>
-              );
-            })}
+                <span className="shrink-0 rounded-full bg-white px-2.5 py-1 text-[10px] font-semibold text-slate-500 ring-1 ring-slate-200">
+                  Nothing auto-added
+                </span>
+              </div>
 
-            {message ? (
-              <p className="rounded-lg bg-emerald-50 p-2 text-[11px] font-medium text-emerald-800">
-                {message}
-              </p>
-            ) : null}
-            {error ? (
-              <p className="rounded-lg bg-red-50 p-2 text-[11px] font-medium text-red-700">
-                {error}
-              </p>
-            ) : null}
+              {selectedGroups.length > 0 ? (
+                <div className="mt-3 space-y-1.5 rounded-xl bg-white p-3 ring-1 ring-slate-200/70">
+                  {selectedGroups.map((g) => {
+                    const qty = g.flats.reduce((sum, f) => sum + num(f.qty), 0);
+                    return (
+                      <div
+                        key={g.suggestion.item.id}
+                        className="flex items-center justify-between gap-3 text-xs"
+                      >
+                        <span className="min-w-0 truncate text-slate-600">
+                          <b className="font-semibold text-slate-800">
+                            {g.suggestion.item.code}
+                          </b>{" "}
+                          · {g.flats.length} flat{g.flats.length === 1 ? "" : "s"}
+                        </span>
+                        <span className="shrink-0 font-bold tabular-nums text-slate-800">
+                          {plainMoney(qty, qty % 1 === 0 ? 0 : 3)} {g.suggestion.item.uom ?? ""}
+                        </span>
+                      </div>
+                    );
+                  })}
+                  <p className="border-t border-slate-100 pt-2 text-[10px] text-slate-400">
+                    Non-retention stages only; retention is held back.
+                  </p>
+                </div>
+              ) : null}
 
-            <div className="flex items-center justify-between gap-2 pt-0.5">
-              <p className="text-[10px] text-slate-500">
-                {selectedFlatCount === 0 ? (
-                  "Tap a work row or flat to select"
-                ) : (
-                  <>
-                    <b className="text-slate-700">
-                      {selectedGroups.length} item{selectedGroups.length === 1 ? "" : "s"}
-                    </b>{" "}
-                    · {selectedFlatCount} flat{selectedFlatCount === 1 ? "" : "s"} selected
-                  </>
-                )}
-              </p>
               <Button
                 onClick={() => void handleSave()}
                 disabled={saving || selectedFlatCount === 0 || !profileId}
-                className="shrink-0 px-3 py-1.5 text-[11px]"
+                className="mt-3 w-full py-3 text-sm"
               >
                 {saving
-                  ? "Adding…"
-                  : `Add selected to ${bill.ra_no}${selectedFlatCount ? ` (${selectedFlatCount})` : ""}`}
+                  ? "Adding to AOP…"
+                  : selectedFlatCount === 0
+                    ? "Select work to add"
+                    : `Add selected to ${bill.ra_no} (${selectedFlatCount})`}
               </Button>
             </div>
-            {selectedGroups.some((g) => g.flats.length > 0) ? (
-              <p className="text-[9px] text-slate-400">
-                Only the selected flats' non-retention stages are added; retention is held back.
-                Quantities total{" "}
-                {selectedGroups
-                  .map(
-                    (g) =>
-                      `${g.suggestion.item.code} ${plainMoney(
-                        g.flats.reduce((s, f) => s + num(f.qty), 0),
-                        3,
-                      )} ${g.suggestion.item.uom ?? ""}`,
-                  )
-                  .join(" · ")}
-                . Amount shown once added.
-              </p>
-            ) : null}
-          </>
+          </div>
         )}
-      </div>
+      </CollapsibleCard>
+    </div>
+  );
+}
+
+function RecordStat({
+  label,
+  value,
+  tone = "slate",
+}: {
+  label: string;
+  value: string;
+  tone?: "slate" | "emerald" | "violet" | "sky";
+}) {
+  const cls =
+    tone === "emerald"
+      ? "bg-emerald-50 text-emerald-800 ring-emerald-100"
+      : tone === "violet"
+        ? "bg-violet-50 text-violet-800 ring-violet-100"
+        : tone === "sky"
+          ? "bg-sky-50 text-sky-800 ring-sky-100"
+          : "bg-slate-50 text-slate-800 ring-slate-200/70";
+  return (
+    <div className={`rounded-2xl px-3 py-2.5 ring-1 ${cls}`}>
+      <p className="text-[10px] font-semibold uppercase tracking-wide opacity-60">{label}</p>
+      <p className="mt-1 text-sm font-bold leading-tight tabular-nums">{value}</p>
+    </div>
+  );
+}
+
+function FlatField({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-[10px] font-medium uppercase tracking-wide text-slate-400">{label}</dt>
+      <dd className="mt-0.5 truncate text-xs font-semibold text-slate-700">{value}</dd>
     </div>
   );
 }

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Button, Card, Empty, Modal, Spinner } from "../components/ui";
+import { Button, Card, CollapsibleCard, Empty, Modal, Spinner } from "../components/ui";
 import { QuickAddModal } from "../components/billing/QuickAddModal";
 import { PendingClaimModal } from "../components/billing/PendingClaimModal";
 import { DocUploadModal } from "../components/billing/DocUploadModal";
 import { BillView } from "../components/billing/BillView";
-import { SiteWorkReview } from "../components/billing/SiteWorkReview";
+import { BillingSiteCard } from "../components/billing/BillingSiteCard";
 import { useTable } from "../hooks/useTable";
 import { useAuth } from "../context/AuthContext";
 import { useBackLayer } from "../lib/back";
@@ -601,81 +601,68 @@ export function BillingPage() {
       cur.amount += num(c.amount);
       amounts.set(c.location_id, cur);
     }
+    const openSitePicker = () => {
+      setSitePickerBillId(bill.id);
+      setSitePickerOpen(true);
+    };
     return (
-      <div className="space-y-2 rounded-xl bg-slate-50 p-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-            Sites in this bill
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              setSitePickerBillId(bill.id);
-              setSitePickerOpen(true);
-            }}
-            className="rounded-lg bg-white px-2 py-1 text-[10px] font-semibold text-brand-700 ring-1 ring-slate-200 active:bg-brand-50"
-          >
+      <div className="space-y-3">
+        <div className="flex items-center justify-between gap-3 px-0.5">
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              Sites in this bill
+            </p>
+            <p className="mt-0.5 text-xs text-slate-400">
+              {sites.length === 0
+                ? `Add a site to start ${bill.ra_no}`
+                : `${sites.length} site${sites.length === 1 ? "" : "s"} selected`}
+            </p>
+          </div>
+          <Button variant="secondary" onClick={openSitePicker} className="shrink-0 px-4 py-2 text-xs">
             + Add site
-          </button>
+          </Button>
         </div>
+
         {sites.length === 0 ? (
-          <p className="text-[11px] text-slate-400">
-            No sites added yet. Add a site to start adding work for {bill.ra_no}.
-          </p>
+          <div className="rounded-2xl border border-dashed border-slate-200 bg-white px-4 py-8 text-center">
+            <p className="text-sm font-bold text-slate-700">No sites selected yet</p>
+            <p className="mx-auto mt-1 max-w-xs text-xs leading-relaxed text-slate-400">
+              Add the sites whose work belongs to {bill.ra_no}. You will see all recorded flat
+              work for each site and choose what goes into the AOP.
+            </p>
+            <Button variant="secondary" onClick={openSitePicker} className="mt-4 px-4 py-2 text-xs">
+              + Add first site
+            </Button>
+          </div>
         ) : (
-          <div className="space-y-2">
-            {sites.map((bs) => {
+          <div className="space-y-3">
+            {sites.map((bs, idx) => {
               const site = locations.find((l) => l.id === bs.location_id);
-              if (!site) return null;
+              if (!site || !contract) return null;
               const stats = amounts.get(site.id);
               const suggestions = siteSuggestionsByLocation.get(site.id) ?? [];
               return (
-                <div key={bs.id} className="rounded-xl bg-white p-2.5 ring-1 ring-slate-200">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-bold text-slate-800">{site.name}</p>
-                      <p className="text-[10px] text-slate-500">
-                        {stats
-                          ? `${stats.count} claim${stats.count === 1 ? "" : "s"} · ${inr(stats.amount)} this bill`
-                          : "Nothing claimed yet"}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setQuickAddBillId(bill.id);
-                          setQuickAddSiteId(site.id);
-                          setQuickAdd(true);
-                        }}
-                        className="rounded-lg bg-brand-50 px-2 py-1 text-[10px] font-semibold text-brand-700 active:bg-brand-100"
-                      >
-                        + Add work
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleRemoveBillSite(bill, bs, site.name)}
-                        className="rounded-lg px-1.5 py-1 text-[11px] text-slate-400 active:bg-slate-100"
-                        aria-label={`Remove ${site.name} from this bill`}
-                      >
-                        ✕
-                      </button>
-                    </div>
-                  </div>
-                  {contract ? (
-                    <SiteWorkReview
-                      contract={contract}
-                      bill={bill}
-                      siteId={site.id}
-                      siteName={site.name}
-                      suggestions={suggestions}
-                      flats={flats}
-                      records={records}
-                      profileId={profile?.id ?? ""}
-                      onSaved={refreshAll}
-                    />
-                  ) : null}
-                </div>
+                <BillingSiteCard
+                  key={bs.id}
+                  bill={bill}
+                  contract={contract}
+                  siteId={site.id}
+                  siteName={site.name}
+                  index={idx}
+                  claimCount={stats?.count ?? 0}
+                  claimAmount={stats?.amount ?? 0}
+                  suggestions={suggestions}
+                  flats={flats}
+                  records={records}
+                  profileId={profile?.id ?? ""}
+                  onAddManual={() => {
+                    setQuickAddBillId(bill.id);
+                    setQuickAddSiteId(site.id);
+                    setQuickAdd(true);
+                  }}
+                  onRemove={() => void handleRemoveBillSite(bill, bs, site.name)}
+                  onSaved={refreshAll}
+                />
               );
             })}
           </div>
@@ -692,14 +679,16 @@ export function BillingPage() {
     return (
       <div
         key={`${pc.entry.id}-${pc.stage.id}`}
-        className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 p-2.5"
+        className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5"
       >
         <div className="min-w-0">
-          <p className="truncate text-xs font-semibold text-slate-800">
+          <p className="truncate text-sm font-semibold text-slate-900">
             {pc.item.code} · {shortTitle(pc.item)}
           </p>
-          <p className="truncate text-[10px] text-slate-500">
-            {pc.stage.percent_label} {stageShortLabel(pc.stage)} · {site} ·{" "}
+          <p className="mt-1 truncate text-xs text-slate-500">
+            {pc.stage.percent_label} {stageShortLabel(pc.stage)} · {site}
+          </p>
+          <p className="mt-0.5 text-xs font-medium tabular-nums text-slate-600">
             {plainMoney(pc.remaining, pc.remaining % 1 === 0 ? 0 : 3)} {pc.item.uom ?? ""} ·{" "}
             {inr(pc.potential)}
           </p>
@@ -709,7 +698,7 @@ export function BillingPage() {
             type="button"
             onClick={() => setPendingClaim(pc)}
             disabled={!openBill}
-            className="shrink-0 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[10px] font-semibold text-slate-500 active:bg-slate-100 disabled:opacity-40"
+            className="shrink-0 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-500 active:bg-slate-100 disabled:opacity-40"
           >
             Claim anyway
           </button>
@@ -717,7 +706,7 @@ export function BillingPage() {
           <Button
             onClick={() => setPendingClaim(pc)}
             disabled={!openBill}
-            className="shrink-0 px-3 py-1.5 text-[11px]"
+            className="shrink-0 px-4 py-2 text-xs"
           >
             Claim
           </Button>
@@ -734,43 +723,46 @@ export function BillingPage() {
     const heldAmt = held.reduce((s, p) => s + p.potential, 0);
     const total = claimableAmt + heldAmt;
     return (
-      <details key={title} className="group rounded-2xl bg-white shadow-sm ring-1 ring-slate-100">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 p-3 active:bg-slate-50 [&::-webkit-details-marker]:hidden">
-          <div className="min-w-0">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-brand-700">{title}</p>
-            <p className="mt-0.5 text-sm font-bold text-slate-900">
-              {inr(total)} <span className="text-[11px] font-medium text-slate-500">pending</span>
-            </p>
-            <p className="text-[10px] text-slate-500">
-              {claimableAmt > 0 ? `${inr(claimableAmt)} claimable now` : "Nothing claimable now"}
-              {heldAmt > 0 ? ` · ${inr(heldAmt)} held back (last %)` : ""}
-            </p>
-          </div>
-          <span className="shrink-0 text-xs text-slate-400 transition group-open:rotate-180">▾</span>
-        </summary>
-        <div className="space-y-2 border-t border-slate-100 p-3">
+      <CollapsibleCard
+        key={title}
+        title={title}
+        subtitle={`${inr(total)} pending · ${
+          claimableAmt > 0 ? `${inr(claimableAmt)} claimable now` : "Nothing claimable now"
+        }${heldAmt > 0 ? ` · ${inr(heldAmt)} held back` : ""}`}
+        badge={`${list.length} stage${list.length === 1 ? "" : "s"}`}
+        leading={
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-xs font-bold text-amber-700">
+            ₹
+          </span>
+        }
+      >
+        <div className="space-y-4">
           {claimable.length > 0 ? (
-            <div className="space-y-1.5">
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700">
-                Claimable now
+            <div className="space-y-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-700">
+                Claimable now · {inr(claimableAmt)}
               </p>
               {claimable.map((pc) => pendingRow(pc, false))}
             </div>
           ) : (
-            <p className="text-[11px] text-slate-400">
+            <p className="rounded-2xl bg-slate-50 px-4 py-3 text-xs text-slate-400">
               No claimable non-retention stages pending.
             </p>
           )}
           {held.length > 0 ? (
-            <div className="space-y-1.5">
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-amber-700">
-                Held back — last % (usually paid at contract completion)
+            <div className="space-y-2 border-t border-slate-100 pt-4">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-amber-700">
+                Held back — last % · {inr(heldAmt)}
+              </p>
+              <p className="text-xs text-slate-400">
+                Normally retained until contract completion. Use Claim anyway only if you want to
+                claim it deliberately.
               </p>
               {held.map((pc) => pendingRow(pc, true))}
             </div>
           ) : null}
         </div>
-      </details>
+      </CollapsibleCard>
     );
   };
 
@@ -778,13 +770,13 @@ export function BillingPage() {
   if (!contract) return <Empty title="Billing not configured" hint="No billing contracts found." />;
 
   const noticeBanner = notice ? (
-    <div className="rounded-xl bg-emerald-50 p-2.5 text-xs font-medium text-emerald-800">
+    <div className="rounded-2xl bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-800 ring-1 ring-emerald-100">
       {notice}
     </div>
   ) : null;
 
   const contractSwitch = (
-    <div className="flex gap-1.5">
+    <div className="flex gap-2">
       {orderedContracts.map((c) => (
         <button
           key={c.key}
@@ -794,9 +786,9 @@ export function BillingPage() {
             setNotice(null);
             setError(null);
           }}
-          className={`flex-1 rounded-xl border px-2 py-2 text-xs font-semibold ${
+          className={`flex-1 rounded-2xl border px-3 py-2.5 text-sm font-semibold transition ${
             c.key === contract.key
-              ? "border-brand-700 bg-brand-700 text-white"
+              ? "border-brand-700 bg-brand-700 text-white shadow-sm"
               : "border-slate-200 bg-white text-slate-600 active:bg-slate-50"
           }`}
         >
@@ -808,9 +800,9 @@ export function BillingPage() {
 
   if (selectedBill && selectedModel) {
     return (
-      <div className="space-y-3">
+      <div className="space-y-4">
         {noticeBanner}
-        {error ? <p className="rounded-xl bg-red-50 p-2.5 text-xs font-medium text-red-700">{error}</p> : null}
+        {error ? <p className="rounded-2xl bg-red-50 px-4 py-3 text-xs font-medium text-red-700 ring-1 ring-red-100">{error}</p> : null}
         <BillView
           key={selectedBill.id}
           contract={contract}
@@ -953,32 +945,32 @@ export function BillingPage() {
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       {contractSwitch}
       {noticeBanner}
-      {error ? <p className="rounded-xl bg-red-50 p-2.5 text-xs font-medium text-red-700">{error}</p> : null}
+      {error ? <p className="rounded-2xl bg-red-50 px-4 py-3 text-xs font-medium text-red-700 ring-1 ring-red-100">{error}</p> : null}
 
       {readyBills.map((b) => {
         const model = models.get(b.id);
         const docs = requiredDocsByBill.get(b.id) ?? [];
         const missing = docs.filter((d) => !d.satisfied).length;
         return (
-          <Card key={b.id} className="space-y-2 border-l-4 border-orange-400 p-3">
-            <div className="flex items-start justify-between gap-2">
+          <Card key={b.id} className="space-y-4 border-l-4 border-orange-400 p-4">
+            <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-orange-700">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-orange-700">
                   Ready to finalise
                 </p>
-                <p className="text-base font-bold text-slate-900">{b.ra_no}</p>
-                <p className="text-[11px] text-slate-500">
+                <p className="mt-0.5 text-lg font-bold text-slate-900">{b.ra_no}</p>
+                <p className="mt-0.5 text-xs text-slate-500">
                   {prettyPeriod(b.period_start, b.period_end)} · {contract.name}
                 </p>
               </div>
-              <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${statusTone(b.status)}`}>
+              <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${statusTone(b.status)}`}>
                 Ready
               </span>
             </div>
-            <div className="grid grid-cols-3 gap-1.5">
+            <div className="grid grid-cols-3 gap-2.5">
               <StatTile label="This bill" value={inr(model?.totals.taxable ?? num(b.taxable))} />
               <StatTile label="Net payable" value={inr(model?.totals.net ?? num(b.net))} />
               <StatTile
@@ -987,7 +979,7 @@ export function BillingPage() {
                 tone={missing > 0 ? "amber" : "green"}
               />
             </div>
-            <Button onClick={() => setViewBillId(b.id)} className="w-full py-2.5">
+            <Button onClick={() => setViewBillId(b.id)} className="w-full py-3">
               View bill &amp; finalise
             </Button>
           </Card>
@@ -995,24 +987,24 @@ export function BillingPage() {
       })}
 
       {openBill && openModel ? (
-        <Card className="space-y-2.5 border-l-4 border-brand-500 p-3">
-          <div className="flex items-start justify-between gap-2">
+        <Card className="space-y-4 border-l-4 border-brand-500 p-4">
+          <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-brand-700">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-brand-700">
                 Current draft
               </p>
-              <p className="text-base font-bold text-slate-900">{openBill.ra_no}</p>
-              <p className="text-[11px] text-slate-500">
+              <p className="mt-0.5 text-lg font-bold text-slate-900">{openBill.ra_no}</p>
+              <p className="mt-0.5 text-xs text-slate-500">
                 {prettyPeriod(openBill.period_start, openBill.period_end)} · stays open until you
                 submit
               </p>
             </div>
-            <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${statusTone("open")}`}>
+            <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${statusTone("open")}`}>
               Draft · open
             </span>
           </div>
 
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-3 gap-2.5">
             <StatTile label="This bill value" value={inr(openModel.totals.taxable)} />
             <StatTile label="Net payable" value={inr(openModel.totals.net)} />
             <StatTile
@@ -1025,19 +1017,48 @@ export function BillingPage() {
               tone={openDocs.some((d) => !d.satisfied) ? "amber" : openDocs.length ? "green" : undefined}
             />
           </div>
-          <p className="text-[11px] text-slate-500">
-            {openClaims.length} claim{openClaims.length === 1 ? "" : "s"} in this draft · Up to
-            previous {inr(openModel.totals.prevTaxable)} · Cumulative {inr(openModel.totals.cumulativeTaxable)}
-          </p>
-          <p className="text-[11px] text-slate-500">
-            Retention held back to date: <b className="text-slate-700">{inr(openModel.totals.retentionHeld)}</b>{" "}
-            <span className="text-slate-400">(last % — payable at contract completion)</span>
-          </p>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="rounded-2xl bg-slate-50 px-3.5 py-3 ring-1 ring-slate-200/60">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                Up to previous
+              </p>
+              <p className="mt-1 text-sm font-bold tabular-nums text-slate-800">
+                {inr(openModel.totals.prevTaxable)}
+              </p>
+              <p className="mt-0.5 text-[11px] text-slate-400">
+                {openClaims.length} claim{openClaims.length === 1 ? "" : "s"} in this draft
+              </p>
+            </div>
+            <div className="rounded-2xl bg-slate-50 px-3.5 py-3 ring-1 ring-slate-200/60">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                Cumulative work
+              </p>
+              <p className="mt-1 text-sm font-bold tabular-nums text-slate-800">
+                {inr(openModel.totals.cumulativeTaxable)}
+              </p>
+              <p className="mt-0.5 text-[11px] text-slate-400">Including this draft</p>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-3 rounded-2xl bg-amber-50/70 px-3.5 py-3 ring-1 ring-amber-100">
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-amber-700">
+                Retention held back
+              </p>
+              <p className="mt-1 text-sm font-bold tabular-nums text-amber-900">
+                {inr(openModel.totals.retentionHeld)}
+              </p>
+            </div>
+            <p className="max-w-[45%] text-right text-[11px] leading-relaxed text-amber-700/80">
+              Last % of each SOR · usually paid at contract completion
+            </p>
+          </div>
 
           {renderBillSitesCard(openBill, openBillSites, openClaims)}
 
-          <div className="grid grid-cols-2 gap-2">
-            <Button variant="secondary" onClick={() => setViewBillId(openBill.id)} className="py-2.5">
+          <div className="grid grid-cols-2 gap-2.5">
+            <Button variant="secondary" onClick={() => setViewBillId(openBill.id)} className="py-3">
               View bill
             </Button>
             <Button
@@ -1047,14 +1068,14 @@ export function BillingPage() {
                 setQuickAdd(true);
               }}
               disabled={openBillSites.length === 0}
-              className="py-2.5"
+              className="py-3"
             >
-              + Add work
+              + Add manual work
             </Button>
           </div>
           {openBillSites.length === 0 ? (
-            <p className="text-[10px] text-slate-400">
-              Add a site above to enable adding work for {openBill.ra_no}.
+            <p className="text-center text-[11px] text-slate-400">
+              Add a site above to enable work entry for {openBill.ra_no}.
             </p>
           ) : null}
         </Card>
@@ -1065,11 +1086,11 @@ export function BillingPage() {
       {pendingSection("Pending from RA-01", baselinePending)}
       {pendingSection("Pending from new work", newPending)}
 
-      <Card className="space-y-2 p-3">
-        <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-          Bill history
-        </p>
-        <div className="space-y-1.5">
+      <CollapsibleCard
+        title="Bill history"
+        subtitle={`${contractBills.length} bill${contractBills.length === 1 ? "" : "s"} · RA-01 baseline and submitted RAs`}
+      >
+        <div className="space-y-2.5">
           {contractBills.map((b) => {
             const model = models.get(b.id);
             const docs = requiredDocsByBill.get(b.id) ?? [];
@@ -1077,13 +1098,13 @@ export function BillingPage() {
             return (
               <div
                 key={b.id}
-                className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 p-2.5"
+                className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5"
               >
                 <div className="min-w-0">
-                  <p className="text-xs font-bold text-slate-800">
-                    {b.ra_no}{" "}
+                  <div className="flex items-center gap-2">
+                    <p className="text-sm font-bold text-slate-900">{b.ra_no}</p>
                     <span
-                      className={`ml-1 rounded-full px-1.5 py-0.5 text-[9px] font-bold ${statusTone(b.status)}`}
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${statusTone(b.status)}`}
                     >
                       {b.status === "sent"
                         ? "Sent"
@@ -1095,32 +1116,39 @@ export function BillingPage() {
                               ? "Draft"
                               : "Revised"}
                     </span>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-500">
+                    {prettyPeriod(b.period_start, b.period_end)}
                   </p>
-                  <p className="truncate text-[10px] text-slate-500">
-                    {prettyPeriod(b.period_start, b.period_end)} ·{" "}
+                  <p className="mt-0.5 text-xs tabular-nums text-slate-500">
                     {inr(model?.totals.taxable ?? num(b.taxable))} taxable · net{" "}
                     {inr(model?.totals.net ?? num(b.net))}
-                    {b.ra_seq === 1 ? " · printed RA-01 baseline" : ""}
                   </p>
+                  {b.ra_seq === 1 ? (
+                    <p className="mt-0.5 text-[11px] text-slate-400">Printed RA-01 baseline</p>
+                  ) : null}
                   {b.ra_seq > 1 && docs.length > 0 ? (
-                    <p className="text-[10px] text-slate-400">
+                    <p className="mt-0.5 text-[11px] text-slate-400">
                       {docs.length - missing}/{docs.length} documents attached
                     </p>
                   ) : null}
                 </div>
-                <Button variant="secondary" onClick={() => setViewBillId(b.id)} className="shrink-0 px-3 py-1.5 text-[11px]">
+                <Button
+                  variant="secondary"
+                  onClick={() => setViewBillId(b.id)}
+                  className="shrink-0 px-4 py-2 text-xs"
+                >
                   View
                 </Button>
               </div>
             );
           })}
         </div>
-      </Card>
+      </CollapsibleCard>
 
-      <p className="px-1 text-[10px] leading-relaxed text-slate-400">
-        Billing is owner-only. Every period keeps an open draft; at 00:05 IST on the 1st and 16th
-        the draft becomes ready and a new open draft starts. Supporting documents must be attached
-        before a bill can be finalised.
+      <p className="px-2 text-center text-[11px] leading-relaxed text-slate-400">
+        Billing is owner-only. A draft stays open past its 15-day measurement period until you
+        finish and submit it. Supporting documents must be attached before finalising.
       </p>
 
       {quickAdd && quickAddBill && profile ? (
@@ -1177,14 +1205,16 @@ export function BillingPage() {
             setSitePickerBillId(null);
           }}
         >
-          <div className="space-y-3">
-            <p className="text-xs text-slate-500">
+          <div className="space-y-4">
+            <p className="text-xs leading-relaxed text-slate-500">
               Choose the sites whose work will be claimed in {sitePickerBill.ra_no}. You can add
               more at any time.
             </p>
-            <div className="max-h-80 space-y-1.5 overflow-y-auto">
+            <div className="max-h-80 space-y-2 overflow-y-auto">
               {locations.filter((l) => l.active).length === 0 ? (
-                <p className="p-3 text-xs text-slate-400">No active sites.</p>
+                <p className="rounded-2xl bg-slate-50 p-4 text-center text-xs text-slate-400">
+                  No active sites.
+                </p>
               ) : null}
               {locations
                 .filter((l) => l.active)
@@ -1195,23 +1225,23 @@ export function BillingPage() {
                   return (
                     <div
                       key={l.id}
-                      className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 p-2.5"
+                      className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5"
                     >
                       <div className="min-w-0">
                         <p className="truncate text-sm font-semibold text-slate-800">{l.name}</p>
                         {l.address ? (
-                          <p className="truncate text-[10px] text-slate-400">{l.address}</p>
+                          <p className="mt-0.5 truncate text-xs text-slate-400">{l.address}</p>
                         ) : null}
                       </div>
                       {added ? (
-                        <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                        <span className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700">
                           Added
                         </span>
                       ) : (
                         <Button
                           onClick={() => void handleAddBillSite(sitePickerBill, l.id)}
                           disabled={!!busy}
-                          className="shrink-0 px-3 py-1.5 text-[11px]"
+                          className="shrink-0 px-4 py-2 text-xs"
                         >
                           {busy === "site" ? "Adding…" : "Add"}
                         </Button>
@@ -1226,7 +1256,7 @@ export function BillingPage() {
                 setSitePickerOpen(false);
                 setSitePickerBillId(null);
               }}
-              className="w-full py-2.5"
+              className="w-full py-3"
             >
               Done
             </Button>
@@ -1253,9 +1283,9 @@ function StatTile({
         ? "bg-emerald-50 text-emerald-700"
         : "bg-slate-50 text-slate-800";
   return (
-    <div className={`rounded-xl p-2 ${cls}`}>
-      <p className="text-[9px] font-semibold uppercase tracking-wide opacity-60">{label}</p>
-      <p className="mt-0.5 text-xs font-bold leading-tight">{value}</p>
+    <div className={`rounded-2xl px-3 py-3 ${cls}`}>
+      <p className="text-[10px] font-semibold uppercase tracking-wide opacity-60">{label}</p>
+      <p className="mt-1 text-sm font-bold leading-tight tabular-nums">{value}</p>
     </div>
   );
 }

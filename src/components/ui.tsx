@@ -1,5 +1,67 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useBackLayer } from "../lib/back";
+
+export function CollapsibleCard({
+  title,
+  subtitle,
+  badge,
+  leading,
+  defaultOpen = false,
+  className = "",
+  bodyClassName = "",
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  badge?: string;
+  leading?: ReactNode;
+  defaultOpen?: boolean;
+  className?: string;
+  bodyClassName?: string;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <section
+      className={`overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200/70 ${className}`}
+    >
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition active:bg-slate-50"
+      >
+        {leading ? <div className="shrink-0">{leading}</div> : null}
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <span className="truncate text-sm font-bold text-slate-900">{title}</span>
+            {badge ? (
+              <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                {badge}
+              </span>
+            ) : null}
+          </div>
+          {subtitle ? <p className="mt-0.5 text-xs leading-relaxed text-slate-500">{subtitle}</p> : null}
+        </div>
+        <svg
+          className={`h-4 w-4 shrink-0 text-slate-400 transition-transform duration-200 ${
+            open ? "rotate-180" : ""
+          }`}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          aria-hidden
+        >
+          <path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      {open ? (
+        <div className={`border-t border-slate-100 px-4 py-4 ${bodyClassName}`}>{children}</div>
+      ) : null}
+    </section>
+  );
+}
 
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
