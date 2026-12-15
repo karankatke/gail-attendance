@@ -37,6 +37,8 @@ export function QuickAddModal({
   openingRows,
   entries,
   profileId,
+  allowedSiteIds,
+  initialSiteId,
   onClose,
   onSaved,
 }: {
@@ -52,11 +54,24 @@ export function QuickAddModal({
   openingRows: BillingOpeningRow[];
   entries: BillingWorkEntry[];
   profileId: string;
+  allowedSiteIds?: string[];
+  initialSiteId?: string;
   onClose: () => void;
   onSaved: () => Promise<void> | void;
 }) {
-  const activeLocations = useMemo(() => locations.filter((l) => l.active), [locations]);
-  const [siteId, setSiteId] = useState(activeLocations[0]?.id ?? "");
+  const activeLocations = useMemo(
+    () =>
+      locations.filter(
+        (l) => l.active && (!allowedSiteIds || allowedSiteIds.includes(l.id)),
+      ),
+    [locations, allowedSiteIds],
+  );
+  const [siteId, setSiteId] = useState(() => {
+    if (initialSiteId && activeLocations.some((l) => l.id === initialSiteId)) {
+      return initialSiteId;
+    }
+    return activeLocations[0]?.id ?? "";
+  });
   const [itemId, setItemId] = useState("");
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState<"flat" | "manual">("manual");
@@ -257,6 +272,22 @@ export function QuickAddModal({
       setSaving(false);
     }
   };
+
+  if (activeLocations.length === 0) {
+    return (
+      <Modal title={`Add work to ${bill.ra_no}`} onClose={onClose}>
+        <div className="space-y-4">
+          <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
+            No sites have been added to {bill.ra_no} yet. Add a site to the bill first, then add
+            work here.
+          </p>
+          <Button onClick={onClose} className="w-full py-2.5">
+            Close
+          </Button>
+        </div>
+      </Modal>
+    );
+  }
 
   return (
     <Modal title={`Add work to ${bill.ra_no}`} onClose={onClose} wide>

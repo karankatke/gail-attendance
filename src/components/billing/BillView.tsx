@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Button, Card } from "../ui";
 import {
   docTypeLabel,
@@ -14,12 +14,17 @@ import {
   type BillingBill,
   type BillingClaimLine,
   type BillingContract,
+  type BillingItem,
   type BillingLocation,
+  type BillingOpeningRow,
+  type BillingSiteAlias,
   type BillingWorkEntry,
   type BillModel,
   type RequiredDoc,
 } from "../../lib/billing";
+import { computeSiteBreakdown } from "../../lib/billingSiteView";
 import { BILLING_DOCS_BUCKET, signedDocUrl } from "../../lib/billingDb";
+import type { MeterRecord, SiteFlat } from "../../lib/types";
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -31,10 +36,15 @@ export function BillView({
   claimLines,
   entries,
   locations,
+  openingRows,
+  flats,
+  records,
+  items,
+  siteAliases,
+  sitesPanel,
   onBack,
   onUpload,
   onRemoveClaim,
-  onRemoveAutoEntry,
   onFinalise,
   onMarkSent,
   onClosePeriod,
@@ -52,10 +62,15 @@ export function BillView({
   claimLines: BillingClaimLine[];
   entries: BillingWorkEntry[];
   locations: BillingLocation[];
+  openingRows: BillingOpeningRow[];
+  flats: SiteFlat[];
+  records: MeterRecord[];
+  items: BillingItem[];
+  siteAliases: BillingSiteAlias[];
+  sitesPanel?: ReactNode;
   onBack: () => void;
   onUpload: (doc: RequiredDoc) => void;
   onRemoveClaim: (line: BillingClaimLine) => void;
-  onRemoveAutoEntry?: (entry: BillingWorkEntry) => void;
   onFinalise: () => void;
   onMarkSent: () => void;
   onClosePeriod?: () => void;
@@ -75,7 +90,24 @@ export function BillView({
   const billClaims = useMemo(() => claimLines.filter((c) => c.bill_id === bill.id), [claimLines, bill.id]);
   const entryById = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
   const locName = useMemo(() => new Map(locations.map((l) => [l.id, l.name])), [locations]);
-  const editable = bill.status === "open";
+  const siteGroups = useMemo(
+    () =>
+      computeSiteBreakdown({
+        bill,
+        contractKey: contract.key,
+        model,
+        claimLines,
+        entries,
+        items,
+        locations,
+        siteAliases,
+        flats,
+        records,
+        openingRows,
+      }),
+    [bill, contract.key, model, claimLines, entries, items, locations, siteAliases, flats, records, openingRows],
+  );
+  const editable = bill.status === "open" || bill.status === "ready";
   const canFinalise = bill.status === "ready";
 
   const relevantItems = useMemo(() => {
@@ -181,11 +213,12 @@ export function BillView({
                   : `Finalise ${bill.ra_no}`}
               </Button>
               <p className="text-[11px] text-slate-500">
-                The period is closed. Upload any missing documents, check the bill, then finalise.
+                The period is closed but you can still add sites, work and claims until you
+                finalise. Upload any missing documents, check the bill, then finalise.
               </p>
               {onAddWork ? (
                 <Button variant="secondary" onClick={onAddWork} disabled={!!busy} className="w-full text-xs">
-                  + Add work to next draft
+                  + Add work to {bill.ra_no}
                 </Button>
               ) : null}
             </div>
@@ -203,6 +236,8 @@ export function BillView({
           {error ? <p className="text-xs font-medium text-red-600">{error}</p> : null}
         </Card>
       )}
+
+      {sitesPanel ? <Card className="space-y-2 p-3">{sitesPanel}</Card> : null}
 
       <Card className="space-y-2 p-3">
         <p className="text-[10px] font-semibold uppercase tracking-wide text-brand-700">
@@ -337,6 +372,170 @@ export function BillView({
         )}
       </Card>
 
+      <Card className="space-y-2 p-3">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-brand-700">
+            Site-wise claims
+          </p>
+          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500">
+            {siteGroups.length} site{siteGroups.length === 1 ? "" : "s"}
+          </span>
+        </div>
+        {siteGroups.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-xs text-slate-400">
+            No site-wise claims for this bill yet.
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {siteGroups.map((g) => {
+              const gi = g.items
+                .filter((i) => i.code.startsWith("13.2"))
+                .reduce((s, i) => s + i.qty, 0);
+              const mlc = g.items
+                .filter((i) => i.code === "16")
+                .reduce((s, i) => s + i.qty, 0);
+              const meters = g.items
+                .filter((i) => i.code === "17")
+                .reduce((s, i) => s + i.qty, 0);
+              const conversions = g.items
+                .filter((i) => i.code === "26")
+                .reduce((s, i) => s + i.qty, 0);
+              const knownCodes = (code: string) =>
+                code.startsWith("13.2") || code === "16" || code === "17" || code === "26";
+              const otherCount = g.items.filter((i) => !knownCodes(i.code)).length;
+              const parts: string[] = [];
+              if (gi > 0) parts.push(`GI ${plainMoney(gi, 3)} m`);
+              if (mlc > 0) parts.push(`MLC ${plainMoney(mlc, 3)} m`);
+              if (meters > 0) parts.push(`${plainMoney(meters, 0)} meter${meters === 1 ? "" : "s"}`);
+              if (conversions > 0)
+                parts.push(
+                  `${plainMoney(conversions, 0)} conversion${conversions === 1 ? "" : "s"}`,
+                );
+              const qtySummary =
+                parts.length > 0
+                  ? parts.join(" · ") + (otherCount > 0 ? ` · +${otherCount} other item${otherCount === 1 ? "" : "s"}` : "")
+                  : g.items
+                      .slice(0, 4)
+                      .map(
+                        (i) =>
+                          `${i.code} ${plainMoney(i.qty, i.qty % 1 === 0 ? 0 : 3)} ${i.uom}`.trim(),
+                      )
+                      .join(" · ") +
+                    (g.items.length > 4 ? ` · +${g.items.length - 4} more` : "");
+              return (
+                <details key={g.key} className="group overflow-hidden rounded-xl border border-slate-200">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-2 bg-slate-50 px-2.5 py-2.5 active:bg-slate-100 [&::-webkit-details-marker]:hidden">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-slate-900">
+                        {g.siteName}
+                        {g.flatCount > 0 ? (
+                          <span className="ml-1 text-[10px] font-medium text-slate-500">
+                            · {g.flatCount} flat{g.flatCount === 1 ? "" : "s"}
+                          </span>
+                        ) : null}
+                      </p>
+                      <p className="mt-0.5 truncate text-[10px] text-slate-500">{qtySummary}</p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <div className="text-right">
+                        <p className="text-[9px] font-semibold uppercase tracking-wide text-slate-400">
+                          This bill
+                        </p>
+                        <p className="text-xs font-bold text-slate-900">{inr(g.amount)}</p>
+                      </div>
+                      <span className="text-xs text-slate-400 transition group-open:rotate-180">▾</span>
+                    </div>
+                  </summary>
+                  <div className="space-y-2.5 border-t border-slate-100 p-2.5">
+                    <div className="space-y-1">
+                      {g.items.map((i) => (
+                        <div
+                          key={i.itemId}
+                          className="flex items-center justify-between gap-2 text-[11px]"
+                        >
+                          <span className="min-w-0 truncate text-slate-700">
+                            <b>{i.code}</b> · {i.name}
+                          </span>
+                          <span className="shrink-0 font-semibold tabular-nums text-slate-800">
+                            {plainMoney(i.qty, i.qty % 1 === 0 ? 0 : 3)} {i.uom} · {inr(i.amount)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+
+                    {g.flats.length > 0 ? (
+                      <div className="overflow-x-auto rounded-lg border border-slate-200">
+                        <table className="w-full text-left text-[10px]">
+                          <thead className="bg-slate-50 text-slate-500">
+                            <tr>
+                              <th className="px-2 py-1 font-medium">Flat</th>
+                              <th className="px-1.5 py-1 font-medium">BP</th>
+                              <th className="px-1.5 py-1 font-medium">Meter</th>
+                              <th className="px-1.5 py-1 font-medium">Make</th>
+                              <th className="px-1.5 py-1 font-medium">Side</th>
+                              <th className="px-1.5 py-1 text-right font-medium">GI (m)</th>
+                              <th className="px-1.5 py-1 text-right font-medium">MLC (m)</th>
+                              <th className="px-2 py-1 font-medium">Claimed items</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {g.flats.map((f) => (
+                              <tr key={f.key} className="border-t border-slate-100">
+                                <td className="px-2 py-1 font-semibold text-slate-800">{f.flatLabel}</td>
+                                <td className="px-1.5 py-1 text-slate-500">{f.bpNo || "—"}</td>
+                                <td className="px-1.5 py-1 text-slate-500">{f.meterNo || "—"}</td>
+                                <td className="px-1.5 py-1 text-slate-500">{f.make || "—"}</td>
+                                <td className="px-1.5 py-1 text-slate-500">{f.side || "—"}</td>
+                                <td className="px-1.5 py-1 text-right tabular-nums text-slate-600">
+                                  {f.giM ? plainMoney(f.giM, 3) : "—"}
+                                </td>
+                                <td className="px-1.5 py-1 text-right tabular-nums text-slate-600">
+                                  {f.mlcM ? plainMoney(f.mlcM, 3) : "—"}
+                                </td>
+                                <td className="px-2 py-1 text-slate-600">{f.claimedItems.join(", ")}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : null}
+
+                    {g.entries.length > 0 ? (
+                      <div className="space-y-1">
+                        {g.entries.map((e) => (
+                          <div
+                            key={e.key}
+                            className="rounded-lg bg-slate-50 p-2 text-[10px] text-slate-600"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="min-w-0 truncate font-semibold text-slate-800">
+                                {e.itemCode} · {e.itemName}
+                              </span>
+                              <span className="shrink-0 font-semibold text-slate-800">
+                                {inr(e.amount)}
+                              </span>
+                            </div>
+                            <p className="mt-0.5">
+                              {prettyDate(e.date)} · Qty {plainMoney(e.qty, 3)} {e.uom}
+                              {e.inspection ? ` · Inspection ${e.inspection}` : ""}
+                              {e.remarks ? ` · ${e.remarks}` : ""}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+
+                    {g.flats.length === 0 && g.entries.length === 0 ? (
+                      <p className="text-[11px] text-slate-400">No flat or entry detail rows.</p>
+                    ) : null}
+                  </div>
+                </details>
+              );
+            })}
+          </div>
+        )}
+      </Card>
+
       {!baseline ? (
         <Card className="space-y-2 p-3">
           <p className="text-[10px] font-semibold uppercase tracking-wide text-brand-700">
@@ -357,11 +556,6 @@ export function BillView({
                       <div className="min-w-0">
                         <p className="font-semibold text-slate-800">
                           {site} · {item?.code} · {stage?.percent_label} {stage ? stageShortLabel(stage) : ""}
-                          {e?.source === "auto" ? (
-                            <span className="ml-1 rounded bg-sky-100 px-1 py-0.5 text-[8px] font-bold text-sky-700">
-                              Auto
-                            </span>
-                          ) : null}
                         </p>
                         <p className="mt-0.5 line-clamp-1 text-[10px] text-slate-500">
                           {item ? shortTitle(item) : ""}
@@ -373,21 +567,12 @@ export function BillView({
                       <div className="shrink-0 text-right">
                         <p className="font-bold text-slate-900">{inr(num(c.amount))}</p>
                         {editable ? (
-                          e?.source === "auto" && onRemoveAutoEntry ? (
-                            <button
-                              onClick={() => onRemoveAutoEntry(e)}
-                              className="mt-1 text-[10px] font-semibold text-red-600 underline"
-                            >
-                              Remove auto
-                            </button>
-                          ) : (
-                            <button
-                              onClick={() => onRemoveClaim(c)}
-                              className="mt-1 text-[10px] font-semibold text-red-600 underline"
-                            >
-                              Remove
-                            </button>
-                          )
+                          <button
+                            onClick={() => onRemoveClaim(c)}
+                            className="mt-1 text-[10px] font-semibold text-red-600 underline"
+                          >
+                            Remove
+                          </button>
                         ) : null}
                       </div>
                     </div>

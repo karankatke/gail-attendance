@@ -588,7 +588,7 @@
    "group_label": "DOMESTIC/SERVICE REGULATORS : Installation of all type of regulators at all floors of various capacity 2.5 to 100 SCMH with supply & Fixing of associated inlet and outlet connections/ fittings, brackets and other supports with grouting as required, by using proper scaffolding. Restoring the area to original completre as per specification.",
    "uom": "Num",
    "base_rate": 182.0,
-   "flat_source": null,
+   "flat_source": "count",
    "sort_order": 43,
    "opening_measured_qty": 33.0
   },
@@ -8462,13 +8462,673 @@
   },
   {
    "contract_key": "amar_katke_lmc",
+   "item_code": "18.a",
+   "stage_code": "18.a (I)",
+   "site_alias": "Arvind Sporcia",
+   "house_no": "A-104",
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-08-31",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/01",
+   "row_data": {
+    "S. No.": "1",
+    "Address": "Arvind Sporcia",
+    "Inspection report No.": "AK/BLR/GI/INV/NB/CO/01",
+    "House No": "A-104",
+    "Date": "2026-08-31 00:00:00",
+    "No. of Meter": "1"
+   }
+  },
+  {
+   "contract_key": "amar_katke_lmc",
+   "item_code": "18.a",
+   "stage_code": "18.a (I)",
+   "site_alias": "Arvind Sporcia",
+   "house_no": "A-1001",
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-08-31",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/05",
+   "row_data": {
+    "S. No.": "2",
+    "Address": "Arvind Sporcia",
+    "Inspection report No.": "AK/BLR/GI/INV/NB/CO/05",
+    "House No": "A-1001",
+    "Date": "2026-08-31 00:00:00",
+    "No. of Meter": "1"
+   }
+  },
+  {
+   "contract_key": "amar_katke_lmc",
+   "item_code": "18.a",
+   "stage_code": "18.a (I)",
+   "site_alias": "Arvind Sporcia",
+   "house_no": "A-1101",
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-08-31",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/06",
+   "row_data": {
+    "S. No.": "3",
+    "Address": "Arvind Sporcia",
+    "Inspection report No.": "AK/BLR/GI/INV/NB/CO/06",
+    "House No": "A-1101",
+    "Date": "2026-08-31 00:00:00",
+    "No. of Meter": "1"
+   }
+  },
+  {
+   "contract_key": "amar_katke_lmc",
+   "item_code": "18.a",
+   "stage_code": "18.a (I)",
+   "site_alias": "Arvind Sporcia",
+   "house_no": "A-1104",
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-08-31",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/07",
+   "row_data": {
+    "S. No.": "4",
+    "Address": "Arvind Sporcia",
+    "Inspection report No.": "AK/BLR/GI/INV/NB/CO/07",
+    "House No": "A-1104",
+    "Date": "2026-08-31 00:00:00",
+    "No. of Meter": "1"
+   }
+  },
+  {
+   "contract_key": "amar_katke_lmc",
+   "item_code": "18.a",
+   "stage_code": "18.a (I)",
+   "site_alias": "Arvind Sporcia",
+   "house_no": "A-1204",
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-08-31",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/10",
+   "row_data": {
+    "S. No.": "5",
+    "Address": "Arvind Sporcia",
+    "Inspection report No.": "AK/BLR/GI/INV/NB/CO/10",
+    "House No": "A-1204",
+    "Date": "2026-08-31 00:00:00",
+    "No. of Meter": "1"
+   }
+  },
+  {
+   "contract_key": "amar_katke_lmc",
+   "item_code": "18.a",
+   "stage_code": "18.a (I)",
+   "site_alias": "Arvind Sporcia",
+   "house_no": "A-1205",
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-08-31",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/11",
+   "row_data": {
+    "S. No.": "6",
+    "Address": "Arvind Sporcia",
+    "Inspection report No.": "AK/BLR/GI/INV/NB/CO/11",
+    "House No": "A-1205",
+    "Date": "2026-08-31 00:00:00",
+    "No. of Meter": "1"
+   }
+  },
+  {
+   "contract_key": "amar_katke_lmc",
+   "item_code": "18.a",
+   "stage_code": "18.a (I)",
+   "site_alias": "Arvind Sporcia",
+   "house_no": "B-201",
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-08-31",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/13",
+   "row_data": {
+    "S. No.": "7",
+    "Address": "Arvind Sporcia",
+    "Inspection report No.": "AK/BLR/GI/INV/NB/CO/13",
+    "House No": "B-201",
+    "Date": "2026-08-31 00:00:00",
+    "No. of Meter": "1"
+   }
+  },
+  {
+   "contract_key": "amar_katke_lmc",
+   "item_code": "18.a",
+   "stage_code": "18.a (I)",
+   "site_alias": "Arvind Sporcia",
+   "house_no": "B-302",
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-08-31",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/14",
+   "row_data": {
+    "S. No.": "8",
+    "Address": "Arvind Sporcia",
+    "Inspection report No.": "AK/BLR/GI/INV/NB/CO/14",
+    "House No": "B-302",
+    "Date": "2026-08-31 00:00:00",
+    "No. of Meter": "1"
+   }
+  },
+  {
+   "contract_key": "amar_katke_lmc",
+   "item_code": "18.a",
+   "stage_code": "18.a (I)",
+   "site_alias": "Arvind Sporcia",
+   "house_no": "B-902",
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-08-31",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/16",
+   "row_data": {
+    "S. No.": "9",
+    "Address": "Arvind Sporcia",
+    "Inspection report No.": "AK/BLR/GI/INV/NB/CO/16",
+    "House No": "B-902",
+    "Date": "2026-08-31 00:00:00",
+    "No. of Meter": "1"
+   }
+  },
+  {
+   "contract_key": "amar_katke_lmc",
+   "item_code": "18.a",
+   "stage_code": "18.a (I)",
+   "site_alias": "Arvind Sporcia",
+   "house_no": "B-1204",
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-08-31",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/18",
+   "row_data": {
+    "S. No.": "10",
+    "Address": "Arvind Sporcia",
+    "Inspection report No.": "AK/BLR/GI/INV/NB/CO/18",
+    "House No": "B-1204",
+    "Date": "2026-08-31 00:00:00",
+    "No. of Meter": "1"
+   }
+  },
+  {
+   "contract_key": "amar_katke_lmc",
+   "item_code": "18.a",
+   "stage_code": "18.a (I)",
+   "site_alias": "Arvind Sporcia",
+   "house_no": "C-206",
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-08-31",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/19",
+   "row_data": {
+    "S. No.": "11",
+    "Address": "Arvind Sporcia",
+    "Inspection report No.": "AK/BLR/GI/INV/NB/CO/19",
+    "House No": "C-206",
+    "Date": "2026-08-31 00:00:00",
+    "No. of Meter": "1"
+   }
+  },
+  {
+   "contract_key": "amar_katke_lmc",
+   "item_code": "18.a",
+   "stage_code": "18.a (I)",
+   "site_alias": "Arvind Sporcia",
+   "house_no": "C-901",
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-08-31",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/21",
+   "row_data": {
+    "S. No.": "12",
+    "Address": "Arvind Sporcia",
+    "Inspection report No.": "AK/BLR/GI/INV/NB/CO/21",
+    "House No": "C-901",
+    "Date": "2026-08-31 00:00:00",
+    "No. of Meter": "1"
+   }
+  },
+  {
+   "contract_key": "amar_katke_lmc",
+   "item_code": "18.a",
+   "stage_code": "18.a (I)",
+   "site_alias": "Arvind Sporcia",
+   "house_no": "C-1002",
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-08-31",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/23",
+   "row_data": {
+    "S. No.": "13",
+    "Address": "Arvind Sporcia",
+    "Inspection report No.": "AK/BLR/GI/INV/NB/CO/23",
+    "House No": "C-1002",
+    "Date": "2026-08-31 00:00:00",
+    "No. of Meter": "1"
+   }
+  },
+  {
+   "contract_key": "amar_katke_lmc",
+   "item_code": "18.a",
+   "stage_code": "18.a (I)",
+   "site_alias": "Arvind Sporcia",
+   "house_no": "C-1005",
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-08-31",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/24",
+   "row_data": {
+    "S. No.": "14",
+    "Address": "Arvind Sporcia",
+    "Inspection report No.": "AK/BLR/GI/INV/NB/CO/24",
+    "House No": "C-1005",
+    "Date": "2026-08-31 00:00:00",
+    "No. of Meter": "1"
+   }
+  },
+  {
+   "contract_key": "amar_katke_lmc",
+   "item_code": "18.a",
+   "stage_code": "18.a (I)",
+   "site_alias": "Arvind Sporcia",
+   "house_no": "D-302",
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-08-31",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/25",
+   "row_data": {
+    "S. No.": "15",
+    "Address": "Arvind Sporcia",
+    "Inspection report No.": "AK/BLR/GI/INV/NB/CO/25",
+    "House No": "D-302",
+    "Date": "2026-08-31 00:00:00",
+    "No. of Meter": "1"
+   }
+  },
+  {
+   "contract_key": "amar_katke_lmc",
+   "item_code": "18.a",
+   "stage_code": "18.a (I)",
+   "site_alias": "Arvind Sporcia",
+   "house_no": "D-303",
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-08-31",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/100",
+   "row_data": {
+    "S. No.": "16",
+    "Address": "Arvind Sporcia",
+    "Inspection report No.": "AK/BLR/GI/INV/NB/CO/100",
+    "House No": "D-303",
+    "Date": "2026-08-31 00:00:00",
+    "No. of Meter": "1"
+   }
+  },
+  {
+   "contract_key": "amar_katke_lmc",
+   "item_code": "18.a",
+   "stage_code": "18.a (I)",
+   "site_alias": "Arvind Sporcia",
+   "house_no": "D-1104",
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-08-31",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/29",
+   "row_data": {
+    "S. No.": "17",
+    "Address": "Arvind Sporcia",
+    "Inspection report No.": "AK/BLR/GI/INV/NB/CO/29",
+    "House No": "D-1104",
+    "Date": "2026-08-31 00:00:00",
+    "No. of Meter": "1"
+   }
+  },
+  {
+   "contract_key": "amar_katke_lmc",
+   "item_code": "18.a",
+   "stage_code": "18.a (I)",
+   "site_alias": "Arvind Sporcia",
+   "house_no": "E-202",
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-08-31",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/40",
+   "row_data": {
+    "S. No.": "18",
+    "Address": "Arvind Sporcia",
+    "Inspection report No.": "AK/BLR/GI/INV/NB/CO/40",
+    "House No": "E-202",
+    "Date": "2026-08-31 00:00:00",
+    "No. of Meter": "1"
+   }
+  },
+  {
+   "contract_key": "amar_katke_lmc",
+   "item_code": "18.a",
+   "stage_code": "18.a (I)",
+   "site_alias": "Arvind Sporcia",
+   "house_no": "E-1102",
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-08-31",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/31",
+   "row_data": {
+    "S. No.": "19",
+    "Address": "Arvind Sporcia",
+    "Inspection report No.": "AK/BLR/GI/INV/NB/CO/31",
+    "House No": "E-1102",
+    "Date": "2026-08-31 00:00:00",
+    "No. of Meter": "1"
+   }
+  },
+  {
+   "contract_key": "amar_katke_lmc",
+   "item_code": "18.a",
+   "stage_code": "18.a (I)",
+   "site_alias": "Arvind Sporcia",
+   "house_no": "E-1202",
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-08-31",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/32",
+   "row_data": {
+    "S. No.": "20",
+    "Address": "Arvind Sporcia",
+    "Inspection report No.": "AK/BLR/GI/INV/NB/CO/32",
+    "House No": "E-1202",
+    "Date": "2026-08-31 00:00:00",
+    "No. of Meter": "1"
+   }
+  },
+  {
+   "contract_key": "amar_katke_lmc",
+   "item_code": "18.a",
+   "stage_code": "18.a (I)",
+   "site_alias": "Arvind Sporcia",
+   "house_no": "F-1001",
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-08-31",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/33",
+   "row_data": {
+    "S. No.": "21",
+    "Address": "Arvind Sporcia",
+    "Inspection report No.": "AK/BLR/GI/INV/NB/CO/33",
+    "House No": "F-1001",
+    "Date": "2026-08-31 00:00:00",
+    "No. of Meter": "1"
+   }
+  },
+  {
+   "contract_key": "amar_katke_lmc",
+   "item_code": "18.a",
+   "stage_code": "18.a (I)",
+   "site_alias": "Arvind Sporcia",
+   "house_no": "F-1403",
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-08-31",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/36",
+   "row_data": {
+    "S. No.": "22",
+    "Address": "Arvind Sporcia",
+    "Inspection report No.": "AK/BLR/GI/INV/NB/CO/36",
+    "House No": "F-1403",
+    "Date": "2026-08-31 00:00:00",
+    "No. of Meter": "1"
+   }
+  },
+  {
+   "contract_key": "amar_katke_lmc",
+   "item_code": "18.a",
+   "stage_code": "18.a (I)",
+   "site_alias": "Arvind Sporcia",
+   "house_no": "G-504",
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-08-31",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/41",
+   "row_data": {
+    "S. No.": "23",
+    "Address": "Arvind Sporcia",
+    "Inspection report No.": "AK/BLR/GI/INV/NB/CO/41",
+    "House No": "G-504",
+    "Date": "2026-08-31 00:00:00",
+    "No. of Meter": "1"
+   }
+  },
+  {
+   "contract_key": "amar_katke_lmc",
+   "item_code": "18.a",
+   "stage_code": "18.a (I)",
+   "site_alias": "Arvind Sporcia",
+   "house_no": "G-704",
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-08-31",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/39",
+   "row_data": {
+    "S. No.": "24",
+    "Address": "Arvind Sporcia",
+    "Inspection report No.": "AK/BLR/GI/INV/NB/CO/39",
+    "House No": "G-704",
+    "Date": "2026-08-31 00:00:00",
+    "No. of Meter": "1"
+   }
+  },
+  {
+   "contract_key": "amar_katke_lmc",
+   "item_code": "18.a",
+   "stage_code": "18.a (I)",
+   "site_alias": "Arvind Sporcia",
+   "house_no": "G-801",
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-08-31",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/43",
+   "row_data": {
+    "S. No.": "25",
+    "Address": "Arvind Sporcia",
+    "Inspection report No.": "AK/BLR/GI/INV/NB/CO/43",
+    "House No": "G-801",
+    "Date": "2026-08-31 00:00:00",
+    "No. of Meter": "1"
+   }
+  },
+  {
+   "contract_key": "amar_katke_lmc",
+   "item_code": "18.a",
+   "stage_code": "18.a (I)",
+   "site_alias": "Century Lenia",
+   "house_no": "A-12",
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-12-03",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/43",
+   "row_data": {
+    "S. No.": "26",
+    "Address": "Century Lenia",
+    "Inspection report No.": "AK/BLR/GI/INV/NB/CO/43",
+    "House No": "A-12",
+    "Date": "2026-12-03 00:00:00",
+    "No. of Meter": "1"
+   }
+  },
+  {
+   "contract_key": "amar_katke_lmc",
+   "item_code": "18.a",
+   "stage_code": "18.a (I)",
+   "site_alias": "Century Lenia",
+   "house_no": "A-22",
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-12-03",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/44",
+   "row_data": {
+    "S. No.": "27",
+    "Address": "Century Lenia",
+    "Inspection report No.": "AK/BLR/GI/INV/NB/CO/44",
+    "House No": "A-22",
+    "Date": "2026-12-03 00:00:00",
+    "No. of Meter": "1"
+   }
+  },
+  {
+   "contract_key": "amar_katke_lmc",
+   "item_code": "18.a",
+   "stage_code": "18.a (I)",
+   "site_alias": "Century Lenia",
+   "house_no": "D-21",
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-12-03",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/45",
+   "row_data": {
+    "S. No.": "28",
+    "Address": "Century Lenia",
+    "Inspection report No.": "AK/BLR/GI/INV/NB/CO/45",
+    "House No": "D-21",
+    "Date": "2026-12-03 00:00:00",
+    "No. of Meter": "1"
+   }
+  },
+  {
+   "contract_key": "amar_katke_lmc",
+   "item_code": "18.a",
+   "stage_code": "18.a (I)",
+   "site_alias": "Century Lenia",
+   "house_no": "D-41",
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-12-03",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/46",
+   "row_data": {
+    "S. No.": "29",
+    "Address": "Century Lenia",
+    "Inspection report No.": "AK/BLR/GI/INV/NB/CO/46",
+    "House No": "D-41",
+    "Date": "2026-12-03 00:00:00",
+    "No. of Meter": "1"
+   }
+  },
+  {
+   "contract_key": "amar_katke_lmc",
+   "item_code": "18.a",
+   "stage_code": "18.a (I)",
+   "site_alias": "Century Lenia",
+   "house_no": "E-11",
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-12-03",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/47",
+   "row_data": {
+    "S. No.": "30",
+    "Address": "Century Lenia",
+    "Inspection report No.": "AK/BLR/GI/INV/NB/CO/47",
+    "House No": "E-11",
+    "Date": "2026-12-03 00:00:00",
+    "No. of Meter": "1"
+   }
+  },
+  {
+   "contract_key": "amar_katke_lmc",
+   "item_code": "18.a",
+   "stage_code": "18.a (I)",
+   "site_alias": "Century Lenia",
+   "house_no": "E-22",
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-12-03",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/48",
+   "row_data": {
+    "S. No.": "31",
+    "Address": "Century Lenia",
+    "Inspection report No.": "AK/BLR/GI/INV/NB/CO/48",
+    "House No": "E-22",
+    "Date": "2026-12-03 00:00:00",
+    "No. of Meter": "1"
+   }
+  },
+  {
+   "contract_key": "amar_katke_lmc",
+   "item_code": "18.a",
+   "stage_code": "18.a (I)",
+   "site_alias": "Century Lenia",
+   "house_no": "E-42",
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-12-03",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/49",
+   "row_data": {
+    "S. No.": "32",
+    "Address": "Century Lenia",
+    "Inspection report No.": "AK/BLR/GI/INV/NB/CO/49",
+    "House No": "E-42",
+    "Date": "2026-12-03 00:00:00",
+    "No. of Meter": "1"
+   }
+  },
+  {
+   "contract_key": "amar_katke_lmc",
+   "item_code": "18.a",
+   "stage_code": "18.a (I)",
+   "site_alias": "Century Lenia",
+   "house_no": "F-12",
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-12-03",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/50",
+   "row_data": {
+    "S. No.": "33",
+    "Address": "Century Lenia",
+    "Inspection report No.": "AK/BLR/GI/INV/NB/CO/50",
+    "House No": "F-12",
+    "Date": "2026-12-03 00:00:00",
+    "No. of Meter": "1"
+   }
+  },
+  {
+   "contract_key": "amar_katke_lmc",
    "item_code": "19.a",
    "stage_code": "19.a (I)",
    "site_alias": "Arvind Sporcia",
    "house_no": "A-104",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/01",
    "row_data": {
@@ -8488,7 +9148,7 @@
    "house_no": "A-1001",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/05",
    "row_data": {
@@ -8508,7 +9168,7 @@
    "house_no": "A-1101",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/06",
    "row_data": {
@@ -8528,7 +9188,7 @@
    "house_no": "A-1104",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/07",
    "row_data": {
@@ -8548,7 +9208,7 @@
    "house_no": "A-1204",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/10",
    "row_data": {
@@ -8568,7 +9228,7 @@
    "house_no": "A-1205",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/11",
    "row_data": {
@@ -8588,7 +9248,7 @@
    "house_no": "B-201",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/13",
    "row_data": {
@@ -8608,7 +9268,7 @@
    "house_no": "B-302",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/14",
    "row_data": {
@@ -8628,7 +9288,7 @@
    "house_no": "B-902",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/16",
    "row_data": {
@@ -8648,7 +9308,7 @@
    "house_no": "B-1204",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/18",
    "row_data": {
@@ -8668,7 +9328,7 @@
    "house_no": "C-206",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/19",
    "row_data": {
@@ -8688,7 +9348,7 @@
    "house_no": "C-901",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/21",
    "row_data": {
@@ -8708,7 +9368,7 @@
    "house_no": "C-1002",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/23",
    "row_data": {
@@ -8728,7 +9388,7 @@
    "house_no": "C-1005",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/24",
    "row_data": {
@@ -8748,7 +9408,7 @@
    "house_no": "D-302",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/25",
    "row_data": {
@@ -8768,7 +9428,7 @@
    "house_no": "D-303",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/100",
    "row_data": {
@@ -8788,7 +9448,7 @@
    "house_no": "D-1104",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/29",
    "row_data": {
@@ -8808,7 +9468,7 @@
    "house_no": "E-202",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/40",
    "row_data": {
@@ -8828,7 +9488,7 @@
    "house_no": "E-1102",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/31",
    "row_data": {
@@ -8848,7 +9508,7 @@
    "house_no": "E-1202",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/32",
    "row_data": {
@@ -8868,7 +9528,7 @@
    "house_no": "F-1001",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/33",
    "row_data": {
@@ -8888,7 +9548,7 @@
    "house_no": "F-1403",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/36",
    "row_data": {
@@ -8908,7 +9568,7 @@
    "house_no": "G-504",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/41",
    "row_data": {
@@ -8928,7 +9588,7 @@
    "house_no": "G-704",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/39",
    "row_data": {
@@ -8948,7 +9608,7 @@
    "house_no": "G-801",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/43",
    "row_data": {
@@ -8968,7 +9628,7 @@
    "house_no": "A-12",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-12-03",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/43",
    "row_data": {
@@ -8988,7 +9648,7 @@
    "house_no": "A-22",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-12-03",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/44",
    "row_data": {
@@ -9008,7 +9668,7 @@
    "house_no": "D-21",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-12-03",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/45",
    "row_data": {
@@ -9028,7 +9688,7 @@
    "house_no": "D-41",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-12-03",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/46",
    "row_data": {
@@ -9048,7 +9708,7 @@
    "house_no": "E-11",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-12-03",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/47",
    "row_data": {
@@ -9068,7 +9728,7 @@
    "house_no": "E-22",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-12-03",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/48",
    "row_data": {
@@ -9088,7 +9748,7 @@
    "house_no": "E-42",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-12-03",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/49",
    "row_data": {
@@ -9108,7 +9768,7 @@
    "house_no": "F-12",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-12-03",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/50",
    "row_data": {
@@ -9128,7 +9788,7 @@
    "house_no": "Aditiya Birla",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/01",
    "row_data": {
@@ -9148,7 +9808,7 @@
    "house_no": "RWF Canteen",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/02",
    "row_data": {
@@ -9168,7 +9828,7 @@
    "house_no": "A-104",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/01",
    "row_data": {
@@ -9188,7 +9848,7 @@
    "house_no": "A-1001",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/05",
    "row_data": {
@@ -9208,7 +9868,7 @@
    "house_no": "A-1101",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/06",
    "row_data": {
@@ -9228,7 +9888,7 @@
    "house_no": "A-1104",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/07",
    "row_data": {
@@ -9248,7 +9908,7 @@
    "house_no": "A-1204",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/10",
    "row_data": {
@@ -9268,7 +9928,7 @@
    "house_no": "A-1205",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/11",
    "row_data": {
@@ -9288,7 +9948,7 @@
    "house_no": "B-201",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/13",
    "row_data": {
@@ -9308,7 +9968,7 @@
    "house_no": "B-302",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/14",
    "row_data": {
@@ -9328,7 +9988,7 @@
    "house_no": "B-902",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/16",
    "row_data": {
@@ -9348,7 +10008,7 @@
    "house_no": "B-1204",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/18",
    "row_data": {
@@ -9368,7 +10028,7 @@
    "house_no": "C-206",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/19",
    "row_data": {
@@ -9388,7 +10048,7 @@
    "house_no": "C-901",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/21",
    "row_data": {
@@ -9408,7 +10068,7 @@
    "house_no": "C-1002",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/23",
    "row_data": {
@@ -9428,7 +10088,7 @@
    "house_no": "C-1005",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/24",
    "row_data": {
@@ -9448,7 +10108,7 @@
    "house_no": "D-302",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/25",
    "row_data": {
@@ -9468,7 +10128,7 @@
    "house_no": "D-303",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/100",
    "row_data": {
@@ -9488,7 +10148,7 @@
    "house_no": "D-1104",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/29",
    "row_data": {
@@ -9508,7 +10168,7 @@
    "house_no": "E-202",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/40",
    "row_data": {
@@ -9528,7 +10188,7 @@
    "house_no": "E-1102",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/31",
    "row_data": {
@@ -9548,7 +10208,7 @@
    "house_no": "E-1202",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/32",
    "row_data": {
@@ -9568,7 +10228,7 @@
    "house_no": "F-1001",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/33",
    "row_data": {
@@ -9588,7 +10248,7 @@
    "house_no": "F-1403",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/36",
    "row_data": {
@@ -9608,7 +10268,7 @@
    "house_no": "G-504",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/41",
    "row_data": {
@@ -9628,7 +10288,7 @@
    "house_no": "G-704",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/39",
    "row_data": {
@@ -9648,7 +10308,7 @@
    "house_no": "G-801",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/43",
    "row_data": {
@@ -9668,7 +10328,7 @@
    "house_no": "A-12",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-12-03",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/43",
    "row_data": {
@@ -9688,7 +10348,7 @@
    "house_no": "A-22",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-12-03",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/44",
    "row_data": {
@@ -9708,7 +10368,7 @@
    "house_no": "D-21",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-12-03",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/45",
    "row_data": {
@@ -9728,7 +10388,7 @@
    "house_no": "D-41",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-12-03",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/46",
    "row_data": {
@@ -9748,7 +10408,7 @@
    "house_no": "E-11",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-12-03",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/47",
    "row_data": {
@@ -9768,7 +10428,7 @@
    "house_no": "E-22",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-12-03",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/48",
    "row_data": {
@@ -9788,7 +10448,7 @@
    "house_no": "E-42",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-12-03",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/49",
    "row_data": {
@@ -9808,7 +10468,7 @@
    "house_no": "F-12",
    "bp_no": null,
    "meter_no": null,
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-12-03",
    "inspection_report_no": "AK/BLR/GI/INV/NB/CO/50",
    "row_data": {
@@ -9866,6 +10526,48 @@
     "Meter No": "20250920488",
     "Meter Make": "CAPITAL",
     "LHS/RHS": "LHS"
+   }
+  },
+  {
+   "contract_key": "amar_katke_lmc",
+   "item_code": "24",
+   "stage_code": "24 (I)",
+   "site_alias": "Aditiya Birla",
+   "house_no": null,
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-11-20",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/01",
+   "row_data": {
+    "S.No.": "1",
+    "Location": "Aditiya Birla",
+    "Inspection Report No": "AK/BLR/GI/INV/NB/CO/01",
+    "Address": "Aditiya Birla",
+    "DATE": "2026-11-20 00:00:00",
+    "Service Regulators": "1",
+    "Remarks": "65 SCMH"
+   }
+  },
+  {
+   "contract_key": "amar_katke_lmc",
+   "item_code": "24",
+   "stage_code": "24 (I)",
+   "site_alias": "RWF Canteen",
+   "house_no": null,
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-11-20",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/02",
+   "row_data": {
+    "S.No.": "2",
+    "Location": "RWF Canteen",
+    "Inspection Report No": "AK/BLR/GI/INV/NB/CO/02",
+    "Address": "RWF Canteen",
+    "DATE": "2026-11-20 00:00:00",
+    "Service Regulators": "1",
+    "Remarks": "65 SCMH"
    }
   },
   {
@@ -10674,7 +11376,7 @@
    "house_no": "A-104",
    "bp_no": "1800264806",
    "meter_no": "20250630562",
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": null,
    "row_data": {
@@ -10696,7 +11398,7 @@
    "house_no": "A-1001",
    "bp_no": "1800126269",
    "meter_no": "20250920488",
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": null,
    "row_data": {
@@ -10718,7 +11420,7 @@
    "house_no": "A-1101",
    "bp_no": "1800256823",
    "meter_no": "20250630566",
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": null,
    "row_data": {
@@ -10740,7 +11442,7 @@
    "house_no": "A-1104",
    "bp_no": "1851882472",
    "meter_no": "20250919088",
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": null,
    "row_data": {
@@ -10762,7 +11464,7 @@
    "house_no": "A-1204",
    "bp_no": "1800266885",
    "meter_no": "20250629654",
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": null,
    "row_data": {
@@ -10784,7 +11486,7 @@
    "house_no": "A-1205",
    "bp_no": "1800251154",
    "meter_no": "20250629633",
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": null,
    "row_data": {
@@ -10806,7 +11508,7 @@
    "house_no": "B-201",
    "bp_no": "1800267388",
    "meter_no": "20250630563",
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": null,
    "row_data": {
@@ -10828,7 +11530,7 @@
    "house_no": "B-302",
    "bp_no": "1800269134",
    "meter_no": "20250629649",
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": null,
    "row_data": {
@@ -10850,7 +11552,7 @@
    "house_no": "B-902",
    "bp_no": "1800239096",
    "meter_no": "20250925363",
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": null,
    "row_data": {
@@ -10872,7 +11574,7 @@
    "house_no": "B-1204",
    "bp_no": "1800199924",
    "meter_no": "20250630565",
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": null,
    "row_data": {
@@ -10894,7 +11596,7 @@
    "house_no": "C-206",
    "bp_no": "1800190098",
    "meter_no": "20250629636",
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": null,
    "row_data": {
@@ -10916,7 +11618,7 @@
    "house_no": "C-901",
    "bp_no": "1800250250",
    "meter_no": "20250629631",
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": null,
    "row_data": {
@@ -10938,7 +11640,7 @@
    "house_no": "C-1002",
    "bp_no": "1800211792",
    "meter_no": "20250712431",
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": null,
    "row_data": {
@@ -10960,7 +11662,7 @@
    "house_no": "C-1005",
    "bp_no": "1800265515",
    "meter_no": "20250630564",
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": null,
    "row_data": {
@@ -10982,7 +11684,7 @@
    "house_no": "D-302",
    "bp_no": "1800264817",
    "meter_no": "20250629651",
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": null,
    "row_data": {
@@ -11004,7 +11706,7 @@
    "house_no": "D-303",
    "bp_no": "1800266120",
    "meter_no": "20250629649",
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": null,
    "row_data": {
@@ -11026,7 +11728,7 @@
    "house_no": "D-1104",
    "bp_no": "1800265922",
    "meter_no": "20250920492",
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": null,
    "row_data": {
@@ -11048,7 +11750,7 @@
    "house_no": "E-202",
    "bp_no": "1800247002",
    "meter_no": "20250919086",
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": null,
    "row_data": {
@@ -11070,7 +11772,7 @@
    "house_no": "E-1102",
    "bp_no": "1800211870",
    "meter_no": "20250629653",
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": null,
    "row_data": {
@@ -11092,7 +11794,7 @@
    "house_no": "E-1202",
    "bp_no": "1800217228",
    "meter_no": "20250629635",
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": null,
    "row_data": {
@@ -11114,7 +11816,7 @@
    "house_no": "F-1001",
    "bp_no": "1800199928",
    "meter_no": "20250629652",
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": null,
    "row_data": {
@@ -11136,7 +11838,7 @@
    "house_no": "F-1403",
    "bp_no": "1800264240",
    "meter_no": "20250630561",
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": null,
    "row_data": {
@@ -11158,7 +11860,7 @@
    "house_no": "G-504",
    "bp_no": "1800256803",
    "meter_no": "20250926637",
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": null,
    "row_data": {
@@ -11180,7 +11882,7 @@
    "house_no": "G-704",
    "bp_no": "1800212752",
    "meter_no": "20250629632",
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": null,
    "row_data": {
@@ -11202,7 +11904,7 @@
    "house_no": "G-801",
    "bp_no": "1800164288",
    "meter_no": "20250919085",
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-08-31",
    "inspection_report_no": null,
    "row_data": {
@@ -11224,7 +11926,7 @@
    "house_no": "A-12",
    "bp_no": "1800170957",
    "meter_no": "20250630333",
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-12-03",
    "inspection_report_no": null,
    "row_data": {
@@ -11246,7 +11948,7 @@
    "house_no": "A-22",
    "bp_no": "1800279735",
    "meter_no": "20250919084",
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-12-03",
    "inspection_report_no": null,
    "row_data": {
@@ -11268,7 +11970,7 @@
    "house_no": "D-21",
    "bp_no": "1800256754",
    "meter_no": "20250630337",
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-12-03",
    "inspection_report_no": null,
    "row_data": {
@@ -11290,7 +11992,7 @@
    "house_no": "D-41",
    "bp_no": "1800062436",
    "meter_no": "20250630334",
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-12-03",
    "inspection_report_no": null,
    "row_data": {
@@ -11312,7 +12014,7 @@
    "house_no": "E-11",
    "bp_no": "1800263802",
    "meter_no": "20250629906",
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-12-03",
    "inspection_report_no": null,
    "row_data": {
@@ -11334,7 +12036,7 @@
    "house_no": "E-22",
    "bp_no": "1800244359",
    "meter_no": "20250919087",
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-12-03",
    "inspection_report_no": null,
    "row_data": {
@@ -11356,7 +12058,7 @@
    "house_no": "E-42",
    "bp_no": "1800149931",
    "meter_no": "20250629903",
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-12-03",
    "inspection_report_no": null,
    "row_data": {
@@ -11378,7 +12080,7 @@
    "house_no": "F-12",
    "bp_no": "1800254713",
    "meter_no": "20250630336",
-   "qty": null,
+   "qty": 1.0,
    "work_date": "2026-12-03",
    "inspection_report_no": null,
    "row_data": {
@@ -11389,6 +12091,446 @@
     "Installation Date": "2026-12-03 00:00:00",
     "Meter No": "20250630336",
     "No of Meter": "1",
+    "Remark": ""
+   }
+  },
+  {
+   "contract_key": "amar_katke_pe",
+   "item_code": "1.1",
+   "stage_code": "1.1(i)",
+   "site_alias": "Aditya Birla Factory",
+   "house_no": null,
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-10-30",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/001",
+   "row_data": {
+    "S.No.": "1",
+    "ADDRESS": "Aditya Birla Factory",
+    "Inspection Report No.": "AK/BLR/GI/INV/NB/CO/001",
+    "Date": "2026-10-30 00:00:00",
+    "Survey": "1",
+    "BP NOS": "4000602082"
+   }
+  },
+  {
+   "contract_key": "amar_katke_pe",
+   "item_code": "1.1",
+   "stage_code": "1.1(i)",
+   "site_alias": "Rail wheel factory - Canteen",
+   "house_no": null,
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-10-30",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/002",
+   "row_data": {
+    "S.No.": "2",
+    "ADDRESS": "Rail wheel factory - Canteen",
+    "Inspection Report No.": "AK/BLR/GI/INV/NB/CO/002",
+    "Date": "2026-10-30 00:00:00",
+    "Survey": "1",
+    "BP NOS": "4000602563"
+   }
+  },
+  {
+   "contract_key": "amar_katke_pe",
+   "item_code": "1.1",
+   "stage_code": "1.1(i)",
+   "site_alias": "Rail Wheel factory - Quarters",
+   "house_no": null,
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-10-30",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/004",
+   "row_data": {
+    "S.No.": "3",
+    "ADDRESS": "Rail Wheel factory - Quarters",
+    "Inspection Report No.": "AK/BLR/GI/INV/NB/CO/004",
+    "Date": "2026-10-30 00:00:00",
+    "Survey": "1",
+    "BP NOS": ""
+   }
+  },
+  {
+   "contract_key": "amar_katke_pe",
+   "item_code": "2.1.2",
+   "stage_code": "2.1.2(i)",
+   "site_alias": "Rail wheel factory - Canteen",
+   "house_no": null,
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 41.7,
+   "work_date": "2026-11-20",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/004",
+   "row_data": {
+    "S.No.": "1",
+    "ADDRESS": "Rail wheel factory - Canteen",
+    "Inspection Report No.": "AK/BLR/GI/INV/NB/CO/004",
+    "Laying Date": "2026-11-20 00:00:00",
+    "MDPE Pipe 32mm": "41.7",
+    "REMARKS": ""
+   }
+  },
+  {
+   "contract_key": "amar_katke_pe",
+   "item_code": "2.1.3",
+   "stage_code": "2.1.3(i)",
+   "site_alias": "Rail wheel factory - Canteen",
+   "house_no": null,
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 43.0,
+   "work_date": "2026-11-20",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/002",
+   "row_data": {
+    "S.No.": "1",
+    "ADDRESS": "Rail wheel factory - Canteen",
+    "Inspection Report No.": "AK/BLR/GI/INV/NB/CO/002",
+    "Laying Date": "2026-11-20 00:00:00",
+    "MDPE Pipe 63mm": "43",
+    "REMARKS": ""
+   }
+  },
+  {
+   "contract_key": "amar_katke_pe",
+   "item_code": "2.4(A).1",
+   "stage_code": "2.4(A).1(i)",
+   "site_alias": "Aditya Birla Factory",
+   "house_no": null,
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 70.0,
+   "work_date": "2026-11-20",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/001",
+   "row_data": {
+    "S.No.": "1",
+    "ADDRESS": "Aditya Birla Factory",
+    "Inspection Report No.": "AK/BLR/GI/INV/NB/CO/001",
+    "Laying Date": "2026-11-20 00:00:00",
+    "MDPE Pipe 32mm": "70",
+    "REMARKS": ""
+   }
+  },
+  {
+   "contract_key": "amar_katke_pe",
+   "item_code": "2.4(A).1",
+   "stage_code": "2.4(A).1(i)",
+   "site_alias": "Aditya Birla Factory",
+   "house_no": null,
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 58.0,
+   "work_date": "2026-11-20",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/002",
+   "row_data": {
+    "S.No.": "2",
+    "ADDRESS": "Aditya Birla Factory",
+    "Inspection Report No.": "AK/BLR/GI/INV/NB/CO/002",
+    "Laying Date": "2026-11-20 00:00:00",
+    "MDPE Pipe 32mm": "58",
+    "REMARKS": ""
+   }
+  },
+  {
+   "contract_key": "amar_katke_pe",
+   "item_code": "2.4(A).2",
+   "stage_code": "2.4(A).2 (i)",
+   "site_alias": "Aditya Birla Factory",
+   "house_no": null,
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 65.0,
+   "work_date": "2026-11-20",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/001",
+   "row_data": {
+    "S.No.": "1",
+    "ADDRESS": "Aditya Birla Factory",
+    "Inspection Report No.": "AK/BLR/GI/INV/NB/CO/001",
+    "Laying Date": "2026-11-20 00:00:00",
+    "MDPE Pipe 63mm": "65",
+    "REMARKS": ""
+   }
+  },
+  {
+   "contract_key": "amar_katke_pe",
+   "item_code": "3.2.2",
+   "stage_code": "3.2.2 (i)",
+   "site_alias": "Aditya Birla Factory",
+   "house_no": null,
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-11-20",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/001",
+   "row_data": {
+    "S.No.": "1",
+    "ADDRESS": "Aditya Birla Factory",
+    "Inspection Report No.": "AK/BLR/GI/INV/NB/CO/001",
+    "Date": "2026-11-20 00:00:00",
+    "GI sleeve 4'' NB(Mtr)": "1",
+    "Remark": ""
+   }
+  },
+  {
+   "contract_key": "amar_katke_pe",
+   "item_code": "3.2.2",
+   "stage_code": "3.2.2 (i)",
+   "site_alias": "Rail wheel factory - Canteen",
+   "house_no": null,
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-11-20",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/002",
+   "row_data": {
+    "S.No.": "2",
+    "ADDRESS": "Rail wheel factory - Canteen",
+    "Inspection Report No.": "AK/BLR/GI/INV/NB/CO/002",
+    "Date": "2026-11-20 00:00:00",
+    "GI sleeve 4'' NB(Mtr)": "1",
+    "Remark": ""
+   }
+  },
+  {
+   "contract_key": "amar_katke_pe",
+   "item_code": "3.3",
+   "stage_code": "3.3(i)",
+   "site_alias": "Rail wheel factory - Canteen",
+   "house_no": null,
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-11-20",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/004",
+   "row_data": {
+    "S.No.": "1",
+    "ADDRESS": "Rail wheel factory - Canteen",
+    "Inspection Report No.": "AK/BLR/GI/INV/NB/CO/004",
+    "Date": "2026-11-20 00:00:00",
+    "CUM": "1",
+    "Remark": ""
+   }
+  },
+  {
+   "contract_key": "amar_katke_pe",
+   "item_code": "4",
+   "stage_code": "4(i)",
+   "site_alias": "Aditya Birla Factory",
+   "house_no": null,
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 193.0,
+   "work_date": "2026-11-20",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/001",
+   "row_data": {
+    "S.No.": "1",
+    "ADDRESS": "Aditya Birla Factory",
+    "Inspection Report No.": "AK/BLR/GI/INV/NB/CO/001",
+    "Laying Date": "2026-11-20 00:00:00",
+    "Meter": "193",
+    "Remark": ""
+   }
+  },
+  {
+   "contract_key": "amar_katke_pe",
+   "item_code": "6.3",
+   "stage_code": "6.3(i)",
+   "site_alias": "Aditya Birla Factory",
+   "house_no": null,
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 70.0,
+   "work_date": "2026-11-20",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/001",
+   "row_data": {
+    "S.No.": "1",
+    "ADDRESS": "Aditya Birla Factory",
+    "Inspection Report No.": "AK/BLR/GI/INV/NB/CO/001",
+    "Laying Date": "2026-11-20 00:00:00",
+    "Meter": "70",
+    "Remark": ""
+   }
+  },
+  {
+   "contract_key": "amar_katke_pe",
+   "item_code": "9.1.1",
+   "stage_code": "9.1.1(i)",
+   "site_alias": "Aditya Birla Factory",
+   "house_no": null,
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-11-20",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/001",
+   "row_data": {
+    "S.No.": "1",
+    "ADDRESS": "Aditya Birla Factory",
+    "Inspection Report No.": "AK/BLR/GI/INV/NB/CO/001",
+    "Laying Date": "2026-11-20 00:00:00",
+    "Nos": "1",
+    "Remark": ""
+   }
+  },
+  {
+   "contract_key": "amar_katke_pe",
+   "item_code": "10.1",
+   "stage_code": "10.1(i)",
+   "site_alias": "Aditya Birla Factory",
+   "house_no": null,
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-11-20",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/001",
+   "row_data": {
+    "S.No.": "1",
+    "ADDRESS": "Aditya Birla Factory",
+    "Inspection Report No.": "AK/BLR/GI/INV/NB/CO/001",
+    "Date": "2026-11-20 00:00:00",
+    "Nos": "1",
+    "Remark": ""
+   }
+  },
+  {
+   "contract_key": "amar_katke_pe",
+   "item_code": "11.1",
+   "stage_code": "11.1(i)",
+   "site_alias": "Aditya Birla Factory",
+   "house_no": null,
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 5.0,
+   "work_date": "2026-11-20",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/001",
+   "row_data": {
+    "S.No.": "1",
+    "ADDRESS": "Aditya Birla Factory",
+    "Inspection Report No.": "AK/BLR/GI/INV/NB/CO/001",
+    "Date": "2026-11-20 00:00:00",
+    "Nos": "5",
+    "Remark": ""
+   }
+  },
+  {
+   "contract_key": "amar_katke_pe",
+   "item_code": "11.1",
+   "stage_code": "11.1(i)",
+   "site_alias": "Rail wheel factory - Canteen",
+   "house_no": null,
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 3.0,
+   "work_date": "2026-11-20",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/004",
+   "row_data": {
+    "S.No.": "2",
+    "ADDRESS": "Rail wheel factory - Canteen",
+    "Inspection Report No.": "AK/BLR/GI/INV/NB/CO/004",
+    "Date": "2026-11-20 00:00:00",
+    "Nos": "3",
+    "Remark": ""
+   }
+  },
+  {
+   "contract_key": "amar_katke_pe",
+   "item_code": "13.1",
+   "stage_code": "13.1(i)",
+   "site_alias": "Aditya Birla Factory",
+   "house_no": null,
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-11-20",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/001",
+   "row_data": {
+    "S.No.": "1",
+    "ADDRESS": "Aditya Birla Factory",
+    "Inspection Report No.": "AK/BLR/GI/INV/NB/CO/001",
+    "Date": "2026-11-20 00:00:00",
+    "Nos": "1",
+    "Remark": ""
+   }
+  },
+  {
+   "contract_key": "amar_katke_pe",
+   "item_code": "13.1",
+   "stage_code": "13.1(i)",
+   "site_alias": "Rail wheel factory - Canteen",
+   "house_no": null,
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-11-20",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/004",
+   "row_data": {
+    "S.No.": "2",
+    "ADDRESS": "Rail wheel factory - Canteen",
+    "Inspection Report No.": "AK/BLR/GI/INV/NB/CO/004",
+    "Date": "2026-11-20 00:00:00",
+    "Nos": "1",
+    "Remark": ""
+   }
+  },
+  {
+   "contract_key": "amar_katke_pe",
+   "item_code": "13.3",
+   "stage_code": "13.3(i)",
+   "site_alias": "Aditya Birla Factory",
+   "house_no": null,
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-11-20",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/001",
+   "row_data": {
+    "S.No.": "1",
+    "ADDRESS": "Aditya Birla Factory",
+    "Inspection Report No.": "AK/BLR/GI/INV/NB/CO/001",
+    "Date": "2026-11-20 00:00:00",
+    "Meter": "1",
+    "Remark": ""
+   }
+  },
+  {
+   "contract_key": "amar_katke_pe",
+   "item_code": "13.3",
+   "stage_code": "13.3(i)",
+   "site_alias": "Rail wheel factory - Canteen",
+   "house_no": null,
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-11-20",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/004",
+   "row_data": {
+    "S.No.": "2",
+    "ADDRESS": "Rail wheel factory - Canteen",
+    "Inspection Report No.": "AK/BLR/GI/INV/NB/CO/004",
+    "Date": "2026-11-20 00:00:00",
+    "Meter": "1",
+    "Remark": ""
+   }
+  },
+  {
+   "contract_key": "amar_katke_pe",
+   "item_code": "17.1",
+   "stage_code": "17.1(i)",
+   "site_alias": "Aditya Birla Factory",
+   "house_no": null,
+   "bp_no": null,
+   "meter_no": null,
+   "qty": 1.0,
+   "work_date": "2026-10-01",
+   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/001",
+   "row_data": {
+    "S.No.": "1",
+    "ADDRESS": "Aditya Birla Factory",
+    "Inspection Report No.": "AK/BLR/GI/INV/NB/CO/001",
+    "Date": "2026-10-01 00:00:00",
+    "No": "1",
     "Remark": ""
    }
   }

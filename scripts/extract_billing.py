@@ -206,54 +206,75 @@ def parse_aop(wbf, wbv):
 
 
 def parse_measurement_sheets(wbf, wbv, items):
-    """Extract per-flat rows from visible LMC measurement sheets linked to AOP stages."""
-    sheet_to_stage = {}
-    for it in items:
-        for st in it["stages"]:
-            if st["measure_sheet"]:
-                sheet_to_stage.setdefault(st["measure_sheet"], (it, st))
+    """Extract per-flat / per-site rows from visible LMC measurement sheets."""
+    def norm_code(s):
+        return re.sub(r"[^a-z0-9]", "", (s or "").lower())
 
-    # Detect flat-based items from header labels (House No / BP / Meter No etc.)
-    for name, (it, st) in sheet_to_stage.items():
-        if name not in wbv.sheetnames:
+    # Visible measurement sheets -> item matched from the "SOR ITEM NO" header.
+    item_by_norm = sorted(((norm_code(it["code"]), it) for it in items), key=lambda p: -len(p[0]))
+    sheet_item = {}
+    for ws in wbv.worksheets:
+        if ws.sheet_state != "visible":
             continue
-        ws = wbv[name]
         if "MEASUREMENT SHEET" not in clean(ws.cell(2, 1).value).upper():
             continue
+        m = re.search(r"SOR\s*ITEM\s*NO\s*[:\-]?\s*(.+)", clean(ws.cell(3, 1).value), re.I)
+        if not m:
+            continue
+        code_norm = norm_code(m.group(1))
+        for key_norm, it in item_by_norm:
+            if key_norm and code_norm.startswith(key_norm):
+                sheet_item[ws.title] = it
+                break
+
+    # Resolve each item with opening quantity to its own visible measurement sheet.
+    item_sheets = {}
+    for it in items:
+        if not ((it.get("opening_measured_qty") or 0) > 0):
+            continue
+        sheet = None
+        for name, sheet_it in sheet_item.items():
+            if sheet_it is it and name in wbv.sheetnames:
+                ws = wbv[name]
+                if ws.sheet_state == "visible":
+                    sheet = name
+                    break
+        if sheet is None:
+            for st in it["stages"]:
+                name = st.get("measure_sheet")
+                if name and name in wbv.sheetnames:
+                    ws = wbv[name]
+                    if ws.sheet_state == "visible" and "MEASUREMENT SHEET" in clean(ws.cell(2, 1).value).upper():
+                        sheet = name
+                        break
+        if sheet:
+            item_sheets[it["code"]] = (it, sheet)
+
+    # Detect flat-based items from header labels (House No / BP / Meter No etc.)
+    for code, (it, name) in item_sheets.items():
+        ws = wbv[name]
         header_row, headers = find_header(ws)
         if header_row is None:
             continue
         joined = " ".join(h.lower() for h in headers.values())
         if "house" in joined or "flat no" in joined or "flat no." in joined:
-            src = it.get("flat_source")
-            if not src:
-                title = (it["title"] + " " + it.get("description", "")).lower()
-                code = it["code"]
+            if not it.get("flat_source"):
                 if code == "16" or code.startswith("16."):
-                    src = "mlc_length"
+                    it["flat_source"] = "mlc_length"
                 elif code.startswith("13.2"):
-                    src = "gi_length"
+                    it["flat_source"] = "gi_length"
                 else:
-                    src = "count"
-                it["flat_source"] = src
+                    it["flat_source"] = "count"
 
     rows = []
-    for name, (it, st) in sheet_to_stage.items():
-        if name not in wbv.sheetnames:
-            continue
+    for code, (it, name) in item_sheets.items():
         ws = wbv[name]
-        if ws.sheet_state != "visible":
-            continue
-        if "MEASUREMENT SHEET" not in clean(ws.cell(2, 1).value).upper():
-            continue
         header_row, headers = find_header(ws)
         if header_row is None:
             continue
         mapping = map_columns(headers)
-        if "address" not in mapping or "house_no" not in mapping:
+        if "address" not in mapping:
             continue
-        first_col = min(mapping.values())
-        max_col = max(mapping.values())
         r = header_row + 1
         empty_streak = 0
         while r <= min(ws.max_row, header_row + 600):
@@ -278,12 +299,10 @@ def parse_measurement_sheets(wbf, wbv, items):
             if not addr:
                 r += 1
                 continue
-            if qty is None and "qty" in mapping:
-                qty = num(ws.cell(r, mapping["qty"]).value)
             data = {
                 "contract_key": None,  # filled by caller
                 "item_code": it["code"],
-                "stage_code": st["code"],
+                "stage_code": it["stages"][0]["code"] if it["stages"] else it["code"],
                 "site_alias": addr,
                 "house_no": house or None,
                 "bp_no": row_vals.get("bp_no") or None,
@@ -310,6 +329,108 @@ def parse_measurement_sheets(wbf, wbv, items):
                             except ValueError:
                                 continue
             rows.append(data)
+            r += 1
+    return rows
+
+
+def parse_pe_measurement_sheets(wbf, wbv, items):
+    """Extract site row quantities from PE measurement sheets (no house/flat column)."""
+    def norm_code(s):
+        return re.sub(r"[^a-z0-9]", "", (s or "").lower())
+
+    # Primary mapping: sheet name referenced by an AOP stage.
+    sheet_to_item = {}
+    for it in items:
+        for st in it["stages"]:
+            if st["measure_sheet"]:
+                sheet_to_item.setdefault(st["measure_sheet"], it)
+
+    # Fallback: visible measurement sheets whose "SOR ITEM NO" header matches an item.
+    item_by_norm = sorted(
+        ((norm_code(it["code"]), it) for it in items),
+        key=lambda pair: -len(pair[0]),
+    )
+    for ws in wbv.worksheets:
+        if ws.sheet_state != "visible" or ws.title in sheet_to_item:
+            continue
+        if "MEASUREMENT SHEET" not in clean(ws.cell(2, 1).value).upper():
+            continue
+        m = re.search(r"SOR\s*ITEM\s*NO\s*[:\-]?\s*(.+)", clean(ws.cell(3, 1).value), re.I)
+        if not m:
+            continue
+        code_norm = norm_code(m.group(1))
+        for key_norm, it in item_by_norm:
+            if code_norm.startswith(key_norm):
+                sheet_to_item[ws.title] = it
+                break
+
+    item_sheets = {}
+    for it in items:
+        for name, sheet_item in sheet_to_item.items():
+            if sheet_item is it and name in wbv.sheetnames:
+                ws = wbv[name]
+                if ws.sheet_state == "visible":
+                    item_sheets.setdefault(it["code"], (it, name))
+
+    rows = []
+    for code, (it, name) in item_sheets.items():
+        # Measurement rows are only claimed in RA-01 when the AOP shows measured qty.
+        if not (it.get("opening_measured_qty") or 0) > 0:
+            continue
+        ws = wbv[name]
+        if "MEASUREMENT SHEET" not in clean(ws.cell(2, 1).value).upper():
+            continue
+        header_row, headers = find_header(ws)
+        if header_row is None:
+            continue
+        mapping = map_columns(headers)
+        if "address" not in mapping:
+            continue
+        qty_col = mapping.get("qty", 6)
+        r = header_row + 1
+        empty_streak = 0
+        while r <= min(ws.max_row, header_row + 600):
+            first_txt = clean(ws.cell(r, 1).value).lower()
+            if first_txt.startswith("total") or first_txt.startswith("certified") or "sign:" in first_txt:
+                break
+            addr = clean(ws.cell(r, mapping["address"]).value)
+            qty = num(ws.cell(r, qty_col).value)
+            if not addr and qty is None:
+                empty_streak += 1
+                r += 1
+                if empty_streak >= 4:
+                    break
+                continue
+            empty_streak = 0
+            if not addr:
+                r += 1
+                continue
+            work_date = None
+            if "date" in mapping:
+                dv = ws.cell(r, mapping["date"]).value
+                if hasattr(dv, "date"):
+                    work_date = dv.date().isoformat()
+                elif isinstance(dv, str) and re.match(r"^\d{4}-\d{2}-\d{2}", dv.strip()):
+                    work_date = dv.strip()[:10]
+            rows.append({
+                "contract_key": None,
+                "item_code": it["code"],
+                "stage_code": it["stages"][0]["code"] if it["stages"] else it["code"],
+                "site_alias": addr,
+                "house_no": None,
+                "bp_no": None,
+                "meter_no": None,
+                "qty": qty,
+                "work_date": work_date,
+                "inspection_report_no": clean(ws.cell(r, mapping["inspection_report_no"]).value)
+                if "inspection_report_no" in mapping
+                else None,
+                "row_data": {
+                    headers[c]: clean(ws.cell(r, c).value)
+                    for c in range(1, min(ws.max_column, 50) + 1)
+                    if c in headers
+                },
+            })
             r += 1
     return rows
 
@@ -343,7 +464,14 @@ def map_columns(headers):
             m["bp_no"] = c
         elif ("meter no" in hl or "meter serial" in hl or "meter number" in hl) and "meter_no" not in m:
             m["meter_no"] = c
-        elif hl in ("qty", "qty.", "quantity", "length", "qty (nos)", "qty (nos.)", "qty.") or hl.startswith("qty") or hl == "length":
+        elif (
+            hl.startswith("qty")
+            or hl in ("quantity", "length", "nos", "nos.", "no", "no.")
+            or "no. of meter" in hl
+            or "no of meter" in hl
+            or "no. of meters" in hl
+            or "service regulator" in hl
+        ):
             if "qty" not in m:
                 m["qty"] = c
         elif "date" in hl and "date" not in m:
@@ -467,6 +595,18 @@ def main():
             for it in items:
                 if it["flat_source"]:
                     print(f"    flat-based {it['code']} [{it['flat_source']}]: {it['title'][:60]}")
+        else:
+            flat_rows = parse_pe_measurement_sheets(wbf, wbv, items)
+            print(f"  PE measurement rows: {len(flat_rows)} across {len(set(r['item_code'] for r in flat_rows))} items")
+            # Verify per-item totals against AOP measured quantity
+            tot = {}
+            for r in flat_rows:
+                tot[r["item_code"]] = tot.get(r["item_code"], 0.0) + (r["qty"] or 0.0)
+            for it in items:
+                want = it["opening_measured_qty"] or 0.0
+                got = tot.get(it["code"], 0.0)
+                if abs(want - got) > 1e-6:
+                    print(f"    qty mismatch {it['code']}: sheet={got} AOP={want}")
 
         seed["contracts"].append({
             "key": key,

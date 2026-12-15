@@ -13,12 +13,17 @@ import {
   deleteClaimLine,
   finaliseBillDb,
   markBillSentDb,
-  removeAutoEntry,
+  addBillSite,
+  removeBillSite,
   saveBlob,
   setBillExcelPath,
   uploadExportFile,
 } from "../lib/billingDb";
-import { runBillingAutoSync } from "../lib/billingAuto";
+import {
+  addSiteSuggestion,
+  suggestionsForSite,
+  type SiteWorkSuggestion,
+} from "../lib/billingSiteSuggestions";
 import {
   computeBillModel,
   inr,
@@ -31,8 +36,8 @@ import {
   shortTitle,
   stageShortLabel,
   statusTone,
-  type BillingAutoExclusion,
   type BillingBill,
+  type BillingBillSite,
   type BillingClaimLine,
   type BillingContract,
   type BillingDocument,
@@ -78,7 +83,7 @@ export function BillingPage() {
   const { rows: documents, loading: lDocs, refetch: refetchDocs } = useTable<BillingDocument>("billing_documents");
   const { rows: openingRows, loading: lOpeningRows } = useTable<BillingOpeningRow>("billing_opening_rows");
   const { rows: siteAliases, loading: lAliases } = useTable<BillingSiteAlias>("billing_site_aliases");
-  const { rows: autoExclusions, loading: lAutoEx, refetch: refetchAutoEx } = useTable<BillingAutoExclusion>("billing_auto_exclusions");
+  const { rows: billSites, loading: lBillSites, refetch: refetchBillSites } = useTable<BillingBillSite>("billing_bill_sites");
   const { rows: locations, loading: lLocations } = useTable<WorkLocation>("locations", { orderColumn: "name" });
   const { rows: flats, loading: lFlats } = useTable<SiteFlat>("site_flats");
   const { rows: records, loading: lRecords } = useTable<MeterRecord>("meter_records");
@@ -86,6 +91,10 @@ export function BillingPage() {
   const [contractKey, setContractKey] = useState("amar_katke_lmc");
   const [viewBillId, setViewBillId] = useState<string | null>(null);
   const [quickAdd, setQuickAdd] = useState(false);
+  const [quickAddSiteId, setQuickAddSiteId] = useState<string | null>(null);
+  const [quickAddBillId, setQuickAddBillId] = useState<string | null>(null);
+  const [sitePickerOpen, setSitePickerOpen] = useState(false);
+  const [sitePickerBillId, setSitePickerBillId] = useState<string | null>(null);
   const [pendingClaim, setPendingClaim] = useState<PendingStageClaim | null>(null);
   const [uploadDoc, setUploadDoc] = useState<RequiredDoc | null>(null);
   const [confirmFinalise, setConfirmFinalise] = useState(false);
@@ -95,7 +104,6 @@ export function BillingPage() {
   const [syncing, setSyncing] = useState(true);
   const [autoRunning, setAutoRunning] = useState(false);
   const autoTriedRef = useRef<Set<string>>(new Set());
-  const autoSyncRunningRef = useRef(false);
 
   useBackLayer(!!viewBillId, () => setViewBillId(null));
 
@@ -124,9 +132,9 @@ export function BillingPage() {
       refetchEntries(),
       refetchClaims(),
       refetchDocs(),
-      refetchAutoEx(),
+      refetchBillSites(),
     ]);
-  }, [refetchBills, refetchEntries, refetchClaims, refetchDocs, refetchAutoEx]);
+  }, [refetchBills, refetchEntries, refetchClaims, refetchDocs, refetchBillSites]);
 
   const orderedContracts = useMemo(
     () =>
@@ -141,7 +149,7 @@ export function BillingPage() {
 
   const loading =
     lContracts || lItems || lStages || lOpening || lBills || lEntries || lClaims || lRules || lDocs ||
-    lOpeningRows || lAliases || lAutoEx || lLocations || lFlats || lRecords || syncing;
+    lOpeningRows || lAliases || lBillSites || lLocations || lFlats || lRecords || syncing;
 
   const contractBills = useMemo(
     () =>
@@ -214,58 +222,6 @@ export function BillingPage() {
     }).sort((a, b) => b.potential - a.potential || a.item.code.localeCompare(b.item.code));
   }, [contract, openBill, entries, claimLines, items, stages, openingStages]);
 
-  // Auto-add eligible supervisor/app work into the current open draft (LMC domestic kit + conversions).
-  useEffect(() => {
-    if (!contract || !openBill || !profile || loading) return;
-    if (contract.key !== "amar_katke_lmc") return;
-    if (autoSyncRunningRef.current) return;
-    autoSyncRunningRef.current = true;
-    (async () => {
-      try {
-        const added = await runBillingAutoSync({
-          contractKey: contract.key,
-          billId: openBill.id,
-          profileId: profile.id,
-          items,
-          stages,
-          locations,
-          aliases: siteAliases,
-          flats,
-          records,
-          openingRows,
-          entries,
-          exclusions: autoExclusions,
-        });
-        if (added > 0) {
-          setNotice(
-            `${added} work batch${added === 1 ? "" : "es"} auto-added from app records to ${openBill.ra_no}.`,
-          );
-          await refreshAll();
-        }
-      } catch (e) {
-        // Auto-sync must never block billing; manual entry and review still work.
-        console.warn("billing auto-sync failed", e);
-      } finally {
-        autoSyncRunningRef.current = false;
-      }
-    })();
-  }, [
-    contract,
-    openBill,
-    profile,
-    loading,
-    items,
-    stages,
-    locations,
-    siteAliases,
-    flats,
-    records,
-    openingRows,
-    entries,
-    autoExclusions,
-    refreshAll,
-  ]);
-
   // When a period closes, the ready bill's draft workbook is built automatically
   // in the background the first time the owner opens Billing (or immediately
   // after finalise). Also keeps the stored export current for archive.
@@ -318,30 +274,65 @@ export function BillingPage() {
   const openDocs = openBill ? requiredDocsByBill.get(openBill.id) ?? [] : [];
   const openClaims = openBill ? claimLines.filter((c) => c.bill_id === openBill.id) : [];
 
-  const openEntryById = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
-  const autoGroups = useMemo(() => {
-    if (!openBill) return [] as { entry: BillingWorkEntry; item: BillingItem | undefined; amount: number }[];
-    const map = new Map<string, { entry: BillingWorkEntry; item: BillingItem | undefined; amount: number }>();
-    for (const c of claimLines) {
-      if (c.bill_id !== openBill.id) continue;
-      const e = openEntryById.get(c.entry_id);
-      if (!e || e.source !== "auto") continue;
-      const cur = map.get(e.id) ?? {
-        entry: e,
-        item: items.find((i) => i.id === e.item_id),
-        amount: 0,
-      };
-      cur.amount += num(c.amount);
-      map.set(e.id, cur);
+  const sortSites = useCallback(
+    (list: BillingBillSite[]) =>
+      [...list].sort((a, b) => {
+        const la = locations.find((l) => l.id === a.location_id)?.name ?? "";
+        const lb = locations.find((l) => l.id === b.location_id)?.name ?? "";
+        return la.localeCompare(lb);
+      }),
+    [locations],
+  );
+  const sitesForBill = useCallback(
+    (billId: string) => sortSites(billSites.filter((s) => s.bill_id === billId)),
+    [billSites, sortSites],
+  );
+  const openBillSites = useMemo(
+    () => (openBill ? sitesForBill(openBill.id) : []),
+    [openBill, sitesForBill],
+  );
+  const openBillSiteIdSet = useMemo(
+    () => new Set(openBillSites.map((s) => s.location_id)),
+    [openBillSites],
+  );
+  const quickAddBill =
+    (quickAddBillId ? contractBills.find((b) => b.id === quickAddBillId) : null) ?? openBill ?? null;
+  const sitePickerBill = sitePickerBillId
+    ? contractBills.find((b) => b.id === sitePickerBillId) ?? null
+    : null;
+  const siteSuggestionsByLocation = useMemo(() => {
+    const map = new Map<string, SiteWorkSuggestion[]>();
+    if (!contract || contract.key !== "amar_katke_lmc") return map;
+    for (const loc of locations) {
+      if (!loc.active) continue;
+      const alias =
+        siteAliases.find((a) => a.contract_key === contract.key && a.location_id === loc.id)?.alias ??
+        loc.name;
+      map.set(
+        loc.id,
+        suggestionsForSite({
+          contractKey: contract.key,
+          locationId: loc.id,
+          locationName: loc.name,
+          alias,
+          items,
+          stages,
+          flats,
+          records,
+          openingRows,
+          entries,
+        }),
+      );
     }
-    return [...map.values()].sort((a, b) => {
-      const la = locations.find((l) => l.id === a.entry.location_id)?.name ?? "";
-      const lb = locations.find((l) => l.id === b.entry.location_id)?.name ?? "";
-      return la.localeCompare(lb) || (a.item?.code ?? "").localeCompare(b.item?.code ?? "");
-    });
-  }, [openBill, claimLines, openEntryById, items, locations]);
+    return map;
+  }, [contract, locations, siteAliases, items, stages, flats, records, openingRows, entries]);
   const baselinePending = pending.filter((pc) => pc.entry.source === "baseline");
-  const newPending = pending.filter((pc) => pc.entry.source !== "baseline");
+  const newPending = pending.filter(
+    (pc) =>
+      pc.entry.source !== "baseline" &&
+      !!pc.entry.location_id &&
+      openBillSiteIdSet.has(pc.entry.location_id),
+  );
 
   const buildModelArgs = (bill: BillingBill) => ({
     contract: contract!,
@@ -457,29 +448,102 @@ export function BillingPage() {
     }
   };
 
-  const handleRemoveAutoEntry = async (entry: BillingWorkEntry) => {
-    if (busy || !contract || !profile) return;
-    if (
-      typeof window !== "undefined" &&
-      !window.confirm(
-        "Remove this auto-added batch from the draft? It will not be auto-added again in this bill.",
-      )
-    ) {
-      return;
-    }
-    setBusy("remove");
+  const handleAddBillSite = async (bill: BillingBill, locationId: string) => {
+    if (!contract || !profile || busy) return;
+    setBusy("site");
     setError(null);
     try {
-      await removeAutoEntry({
-        entry,
-        billId: entry.bill_id,
+      await addBillSite({
         contractKey: contract.key,
+        billId: bill.id,
+        locationId,
         profileId: profile.id,
       });
       await refreshAll();
-      setNotice("Auto-added batch removed from the draft.");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not remove the auto-added batch.");
+      setError(e instanceof Error ? e.message : "Could not add the site to this bill.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleRemoveBillSite = async (bill: BillingBill, bs: BillingBillSite, siteName: string) => {
+    if (!contract || busy) return;
+    const hasClaims = claimLines.some(
+      (c) =>
+        c.bill_id === bill.id &&
+        (c.location_id === bs.location_id ||
+          (!c.location_id &&
+            entries.some((e) => e.id === c.entry_id && e.location_id === bs.location_id))),
+    );
+    if (hasClaims) {
+      setError(`Remove the claims at ${siteName} from ${bill.ra_no} before removing the site.`);
+      return;
+    }
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(`Remove ${siteName} from ${bill.ra_no}?`)
+    ) {
+      return;
+    }
+    setBusy("site");
+    setError(null);
+    try {
+      await removeBillSite(bs.id);
+      await refreshAll();
+      setNotice(`${siteName} removed from ${bill.ra_no}.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not remove the site.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleConfirmSuggestion = async (
+    bill: BillingBill,
+    locationId: string,
+    suggestion: SiteWorkSuggestion,
+  ) => {
+    if (!contract || !profile || busy) return;
+    setBusy(`sugg-${suggestion.item.id}`);
+    setError(null);
+    try {
+      await addSiteSuggestion({
+        contractKey: contract.key,
+        billId: bill.id,
+        locationId,
+        profileId: profile.id,
+        suggestion,
+      });
+      await refreshAll();
+      setNotice(`${suggestion.item.code} · ${shortTitle(suggestion.item)} added to ${bill.ra_no}.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not add the suggested work.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleConfirmAllSuggestions = async (bill: BillingBill, locationId: string) => {
+    if (!contract || !profile || busy) return;
+    const list = siteSuggestionsByLocation.get(locationId) ?? [];
+    if (list.length === 0) return;
+    setBusy("sugg-all");
+    setError(null);
+    try {
+      for (const suggestion of list) {
+        await addSiteSuggestion({
+          contractKey: contract.key,
+          billId: bill.id,
+          locationId,
+          profileId: profile.id,
+          suggestion,
+        });
+      }
+      await refreshAll();
+      setNotice(`${list.length} suggested items added to ${bill.ra_no}.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not add the suggested work.");
     } finally {
       setBusy(null);
     }
@@ -574,6 +638,135 @@ export function BillingPage() {
     } finally {
       setBusy(null);
     }
+  };
+
+  const renderBillSitesCard = (
+    bill: BillingBill,
+    sites: BillingBillSite[],
+    billClaims: BillingClaimLine[],
+  ) => {
+    const amounts = new Map<string, { count: number; amount: number }>();
+    for (const c of billClaims) {
+      if (!c.location_id) continue;
+      const cur = amounts.get(c.location_id) ?? { count: 0, amount: 0 };
+      cur.count += 1;
+      cur.amount += num(c.amount);
+      amounts.set(c.location_id, cur);
+    }
+    return (
+      <div className="space-y-2 rounded-xl bg-slate-50 p-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+            Sites in this bill
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setSitePickerBillId(bill.id);
+              setSitePickerOpen(true);
+            }}
+            className="rounded-lg bg-white px-2 py-1 text-[10px] font-semibold text-brand-700 ring-1 ring-slate-200 active:bg-brand-50"
+          >
+            + Add site
+          </button>
+        </div>
+        {sites.length === 0 ? (
+          <p className="text-[11px] text-slate-400">
+            No sites added yet. Add a site to start adding work for {bill.ra_no}.
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {sites.map((bs) => {
+              const site = locations.find((l) => l.id === bs.location_id);
+              if (!site) return null;
+              const stats = amounts.get(site.id);
+              const suggestions = siteSuggestionsByLocation.get(site.id) ?? [];
+              return (
+                <div key={bs.id} className="rounded-xl bg-white p-2.5 ring-1 ring-slate-200">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-bold text-slate-800">{site.name}</p>
+                      <p className="text-[10px] text-slate-500">
+                        {stats
+                          ? `${stats.count} claim${stats.count === 1 ? "" : "s"} · ${inr(stats.amount)} this bill`
+                          : "Nothing claimed yet"}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQuickAddBillId(bill.id);
+                          setQuickAddSiteId(site.id);
+                          setQuickAdd(true);
+                        }}
+                        className="rounded-lg bg-brand-50 px-2 py-1 text-[10px] font-semibold text-brand-700 active:bg-brand-100"
+                      >
+                        + Add work
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleRemoveBillSite(bill, bs, site.name)}
+                        className="rounded-lg px-1.5 py-1 text-[11px] text-slate-400 active:bg-slate-100"
+                        aria-label={`Remove ${site.name} from this bill`}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </div>
+                  {suggestions.length > 0 ? (
+                    <details className="mt-2 rounded-lg bg-sky-50 p-2">
+                      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
+                        <span className="text-[10px] font-semibold text-sky-900">
+                          Ready from app records · {suggestions.length} suggestion
+                          {suggestions.length === 1 ? "" : "s"}
+                        </span>
+                        <span className="shrink-0 text-[9px] text-sky-700">tap to view</span>
+                      </summary>
+                      <div className="mt-1.5 space-y-1">
+                        {suggestions.map((s) => (
+                          <div
+                            key={s.item.id}
+                            className="flex items-center justify-between gap-2 text-[10px]"
+                          >
+                            <span className="min-w-0 truncate text-sky-900">
+                              <b>{s.item.code}</b> · {shortTitle(s.item)} ·{" "}
+                              {plainMoney(s.qty, s.qty % 1 === 0 ? 0 : 3)} {s.item.uom ?? ""}
+                              <span className="text-sky-700">
+                                {" "}
+                                ({s.eligible.length} flat{s.eligible.length === 1 ? "" : "s"})
+                              </span>
+                            </span>
+                            <button
+                              type="button"
+                              disabled={!!busy}
+                              onClick={() => void handleConfirmSuggestion(bill, site.id, s)}
+                              className="shrink-0 rounded-lg bg-white px-2 py-1 text-[10px] font-bold text-sky-800 ring-1 ring-sky-200 active:bg-sky-100 disabled:opacity-40"
+                            >
+                              Add
+                            </button>
+                          </div>
+                        ))}
+                        {suggestions.length > 1 ? (
+                          <button
+                            type="button"
+                            disabled={!!busy}
+                            onClick={() => void handleConfirmAllSuggestions(bill, site.id)}
+                            className="mt-1 w-full rounded-lg bg-sky-700 py-1.5 text-[10px] font-semibold text-white active:bg-sky-800 disabled:opacity-40"
+                          >
+                            Add all suggested ({suggestions.length})
+                          </button>
+                        ) : null}
+                      </div>
+                    </details>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
   };
 
   const pendingRow = (pc: PendingStageClaim, retention: boolean) => {
@@ -712,10 +905,29 @@ export function BillingPage() {
           claimLines={claimLines}
           entries={entries}
           locations={locations}
-          onBack={() => setViewBillId(null)}
+          openingRows={openingRows}
+          flats={flats}
+          records={records}
+          items={items}
+          siteAliases={siteAliases}
+          sitesPanel={
+            selectedBill.ra_seq > 1 &&
+            (selectedBill.status === "open" || selectedBill.status === "ready")
+              ? renderBillSitesCard(
+                  selectedBill,
+                  sitesForBill(selectedBill.id),
+                  claimLines.filter((c) => c.bill_id === selectedBill.id),
+                )
+              : undefined
+          }
+          onBack={() => {
+            setViewBillId(null);
+            setQuickAdd(false);
+            setQuickAddSiteId(null);
+            setQuickAddBillId(null);
+          }}
           onUpload={(d) => setUploadDoc(d)}
           onRemoveClaim={(line) => void handleRemoveClaim(line)}
-          onRemoveAutoEntry={(entry) => void handleRemoveAutoEntry(entry)}
           onFinalise={() => setConfirmFinalise(true)}
           onMarkSent={() => void handleMarkSent(selectedBill)}
           onClosePeriod={() => void handleClosePeriod()}
@@ -723,9 +935,10 @@ export function BillingPage() {
           onDownloadPdf={() => void downloadAnnexure(selectedBill)}
           onDownloadZip={() => void downloadZip(selectedBill)}
           onAddWork={
-            selectedBill.status === "open" || !!openBill
+            selectedBill.status === "open" || selectedBill.status === "ready"
               ? () => {
-                  setViewBillId(openBill ? openBill.id : null);
+                  setQuickAddBillId(selectedBill.id);
+                  setQuickAddSiteId(null);
                   setQuickAdd(true);
                 }
               : undefined
@@ -734,10 +947,11 @@ export function BillingPage() {
           error={null}
         />
 
-        {quickAdd && openBill && profile ? (
+        {quickAdd && quickAddBill && profile ? (
           <QuickAddModal
+            key={`${quickAddBill.id}-${quickAddSiteId ?? "any"}`}
             contract={contract}
-            bill={openBill}
+            bill={quickAddBill}
             items={items}
             stages={stages}
             rules={rules}
@@ -747,8 +961,14 @@ export function BillingPage() {
             records={records}
             openingRows={openingRows}
             entries={entries}
+            allowedSiteIds={sitesForBill(quickAddBill.id).map((s) => s.location_id)}
+            initialSiteId={quickAddSiteId ?? undefined}
             profileId={profile.id}
-            onClose={() => setQuickAdd(false)}
+            onClose={() => {
+              setQuickAdd(false);
+              setQuickAddSiteId(null);
+              setQuickAddBillId(null);
+            }}
             onSaved={refreshAll}
           />
         ) : null}
@@ -899,41 +1119,29 @@ export function BillingPage() {
             <span className="text-slate-400">(last % — payable at contract completion)</span>
           </p>
 
-          {autoGroups.length > 0 ? (
-            <details className="rounded-xl bg-sky-50 p-2.5">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
-                <span className="text-[11px] font-semibold text-sky-900">
-                  Auto-added from app · {autoGroups.length} batch{autoGroups.length === 1 ? "" : "es"} ·{" "}
-                  {inr(autoGroups.reduce((s, g) => s + g.amount, 0))}
-                </span>
-                <span className="shrink-0 text-[10px] text-sky-700">tap to view</span>
-              </summary>
-              <div className="mt-2 space-y-1">
-                {autoGroups.map((g) => (
-                  <div
-                    key={g.entry.id}
-                    className="flex items-center justify-between gap-2 text-[10px] text-sky-900"
-                  >
-                    <span className="min-w-0 truncate">
-                      {locations.find((l) => l.id === g.entry.location_id)?.name ?? "Site"} ·{" "}
-                      {g.item?.code} {g.item ? shortTitle(g.item) : ""} · Qty{" "}
-                      {plainMoney(g.entry.qty, 3)} {g.item?.uom ?? ""}
-                    </span>
-                    <span className="shrink-0 font-semibold">{inr(g.amount)}</span>
-                  </div>
-                ))}
-              </div>
-            </details>
-          ) : null}
+          {renderBillSitesCard(openBill, openBillSites, openClaims)}
 
           <div className="grid grid-cols-2 gap-2">
             <Button variant="secondary" onClick={() => setViewBillId(openBill.id)} className="py-2.5">
               View bill
             </Button>
-            <Button onClick={() => setQuickAdd(true)} className="py-2.5">
+            <Button
+              onClick={() => {
+                setQuickAddBillId(openBill.id);
+                setQuickAddSiteId(null);
+                setQuickAdd(true);
+              }}
+              disabled={openBillSites.length === 0}
+              className="py-2.5"
+            >
               + Add work
             </Button>
           </div>
+          {openBillSites.length === 0 ? (
+            <p className="text-[10px] text-slate-400">
+              Add a site above to enable adding work for {openBill.ra_no}.
+            </p>
+          ) : null}
         </Card>
       ) : (
         <Empty title="No open draft" hint="Billing sync did not find an open bill." />
@@ -1000,10 +1208,11 @@ export function BillingPage() {
         before a bill can be finalised.
       </p>
 
-      {quickAdd && openBill && profile ? (
+      {quickAdd && quickAddBill && profile ? (
         <QuickAddModal
+          key={`${quickAddBill.id}-${quickAddSiteId ?? "any"}`}
           contract={contract}
-          bill={openBill}
+          bill={quickAddBill}
           items={items}
           stages={stages}
           rules={rules}
@@ -1013,8 +1222,14 @@ export function BillingPage() {
           records={records}
           openingRows={openingRows}
           entries={entries}
+          allowedSiteIds={sitesForBill(quickAddBill.id).map((s) => s.location_id)}
+          initialSiteId={quickAddSiteId ?? undefined}
           profileId={profile.id}
-          onClose={() => setQuickAdd(false)}
+          onClose={() => {
+            setQuickAdd(false);
+            setQuickAddSiteId(null);
+            setQuickAddBillId(null);
+          }}
           onSaved={refreshAll}
         />
       ) : null}
@@ -1038,6 +1253,70 @@ export function BillingPage() {
           onClose={() => setUploadDoc(null)}
           onSaved={refreshAll}
         />
+      ) : null}
+      {sitePickerOpen && sitePickerBill ? (
+        <Modal
+          title={`Add sites to ${sitePickerBill.ra_no}`}
+          onClose={() => {
+            setSitePickerOpen(false);
+            setSitePickerBillId(null);
+          }}
+        >
+          <div className="space-y-3">
+            <p className="text-xs text-slate-500">
+              Choose the sites whose work will be claimed in {sitePickerBill.ra_no}. You can add
+              more at any time.
+            </p>
+            <div className="max-h-80 space-y-1.5 overflow-y-auto">
+              {locations.filter((l) => l.active).length === 0 ? (
+                <p className="p-3 text-xs text-slate-400">No active sites.</p>
+              ) : null}
+              {locations
+                .filter((l) => l.active)
+                .map((l) => {
+                  const added = sitesForBill(sitePickerBill.id).some(
+                    (s) => s.location_id === l.id,
+                  );
+                  return (
+                    <div
+                      key={l.id}
+                      className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 p-2.5"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-slate-800">{l.name}</p>
+                        {l.address ? (
+                          <p className="truncate text-[10px] text-slate-400">{l.address}</p>
+                        ) : null}
+                      </div>
+                      {added ? (
+                        <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                          Added
+                        </span>
+                      ) : (
+                        <Button
+                          onClick={() => void handleAddBillSite(sitePickerBill, l.id)}
+                          disabled={!!busy}
+                          className="shrink-0 px-3 py-1.5 text-[11px]"
+                        >
+                          {busy === "site" ? "Adding…" : "Add"}
+                        </Button>
+                      )}
+                    </div>
+                  );
+                })}
+            </div>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setSitePickerOpen(false);
+                setSitePickerBillId(null);
+              }}
+              className="w-full py-2.5"
+            >
+              Done
+            </Button>
+          </div>
+        </Modal>
       ) : null}
     </div>
   );

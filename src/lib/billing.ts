@@ -203,6 +203,7 @@ export interface BillingOpeningRow {
   qty: number | null;
   work_date: string | null;
   inspection_report_no: string | null;
+  row_data?: Record<string, unknown> | null;
 }
 
 export interface BillingSiteAlias {
@@ -212,12 +213,11 @@ export interface BillingSiteAlias {
   alias: string;
 }
 
-export interface BillingAutoExclusion {
+export interface BillingBillSite {
   id: string;
   contract_key: string;
   bill_id: string;
-  item_id: string;
-  flat_id: string;
+  location_id: string;
   created_by: string | null;
   created_at: string;
 }

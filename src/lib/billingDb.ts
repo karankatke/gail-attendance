@@ -123,30 +123,29 @@ export async function deleteWorkEntry(id: string): Promise<void> {
   if (error) throw error;
 }
 
-/** Remove an auto-added entry from this bill and remember the exclusion so sync won't re-add it. */
-export async function removeAutoEntry(input: {
-  entry: BillingWorkEntry;
-  billId: string;
+/* ------------------------------------------------------------------ */
+/* Sites selected for a bill                                           */
+/* ------------------------------------------------------------------ */
+
+export async function addBillSite(input: {
   contractKey: string;
+  billId: string;
+  locationId: string;
   profileId: string;
 }): Promise<void> {
   const client = requireClient();
-  const rows = (input.entry.details?.rows ?? [])
-    .filter((r) => r.flat_id)
-    .map((r) => ({
-      contract_key: input.contractKey,
-      bill_id: input.billId,
-      item_id: input.entry.item_id,
-      flat_id: r.flat_id,
-      created_by: input.profileId,
-    }));
-  if (rows.length > 0) {
-    const { error: exErr } = await client
-      .from("billing_auto_exclusions")
-      .upsert(rows, { onConflict: "bill_id,item_id,flat_id" });
-    if (exErr) throw exErr;
-  }
-  const { error } = await client.from("billing_work_entries").delete().eq("id", input.entry.id);
+  const { error } = await client.from("billing_bill_sites").insert({
+    contract_key: input.contractKey,
+    bill_id: input.billId,
+    location_id: input.locationId,
+    created_by: input.profileId,
+  });
+  if (error) throw error;
+}
+
+export async function removeBillSite(id: string): Promise<void> {
+  const client = requireClient();
+  const { error } = await client.from("billing_bill_sites").delete().eq("id", id);
   if (error) throw error;
 }
 
