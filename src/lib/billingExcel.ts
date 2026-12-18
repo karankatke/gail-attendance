@@ -8,12 +8,16 @@ import type {
   BillingStage,
   BillingWorkEntry,
   BillModel,
+  BillTotals,
   FlatDetailRow,
   RequiredDoc,
 } from "./billing";
-import { docTypeLabel, inr, num, plainMoney, prettyDate, prettyPeriod } from "./billing";
+import { docTypeLabel, num, prettyDate } from "./billing";
 
 type ExcelJSModule = typeof import("exceljs");
+type Workbook = import("exceljs").Workbook;
+type Worksheet = import("exceljs").Worksheet;
+type Cell = import("exceljs").Cell;
 
 async function loadExcel(): Promise<ExcelJSModule> {
   const mod = (await import("exceljs")) as unknown as ExcelJSModule & {
@@ -23,24 +27,20 @@ async function loadExcel(): Promise<ExcelJSModule> {
 }
 
 const COLORS = {
-  navy: "FF1F3864",
-  blue: "FF2F5597",
-  lightBlue: "FFD9E2F3",
+  border: "FF808080",
   lightGray: "FFF2F2F2",
-  midGray: "FFB4C6E7",
-  border: "FFBFBFBF",
-  amber: "FFFFF2CC",
-  green: "FFE2EFDA",
+  lightBlue: "FFD9E2F3",
+  navy: "FF1F3864",
   white: "FFFFFFFF",
 };
 
-function borderAll(cell: import("exceljs").Cell) {
+function borderAll(cell: Cell) {
   const side = { style: "thin" as const, color: { argb: COLORS.border } };
   cell.border = { top: side, left: side, bottom: side, right: side };
 }
 
 function styleRange(
-  ws: import("exceljs").Worksheet,
+  ws: Worksheet,
   r1: number,
   c1: number,
   r2: number,
@@ -70,24 +70,38 @@ function styleRange(
       if (style.fill) {
         cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: style.fill } };
       }
-      if (style.align) cell.alignment = { ...(cell.alignment ?? {}), horizontal: style.align, vertical: "middle", wrapText: style.wrap ?? true };
+      if (style.align)
+        cell.alignment = {
+          ...(cell.alignment ?? {}),
+          horizontal: style.align,
+          vertical: "middle",
+          wrapText: style.wrap ?? true,
+        };
       if (style.border) borderAll(cell);
       if (style.numFmt) cell.numFmt = style.numFmt;
     }
   }
 }
 
-function setMoney(ws: import("exceljs").Worksheet, r: number, c: number, v: number) {
+function setMoney(ws: Worksheet, r: number, c: number, v: number) {
   const cell = ws.getCell(r, c);
   cell.value = v;
   cell.numFmt = "#,##0.00";
 }
 
 function mergeText(
-  ws: import("exceljs").Worksheet,
+  ws: Worksheet,
   range: string,
   value: string | number,
-  opts: { bold?: boolean; size?: number; fill?: string; color?: string; align?: "left" | "center" | "right"; border?: boolean; wrap?: boolean } = {},
+  opts: {
+    bold?: boolean;
+    size?: number;
+    fill?: string;
+    color?: string;
+    align?: "left" | "center" | "right";
+    border?: boolean;
+    wrap?: boolean;
+  } = {},
 ) {
   ws.mergeCells(range);
   const first = range.split(":")[0];
@@ -101,26 +115,47 @@ function mergeText(
       ...(opts.color ? { color: { argb: opts.color } } : {}),
     };
   }
-  cell.alignment = { horizontal: opts.align ?? "left", vertical: "middle", wrapText: opts.wrap ?? true };
-  if (opts.fill) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: opts.fill } };
+  cell.alignment = {
+    horizontal: opts.align ?? "left",
+    vertical: "middle",
+    wrapText: opts.wrap ?? true,
+  };
+  if (opts.fill)
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: opts.fill } };
   if (opts.border) {
     const [a, b] = range.split(":");
-    const wb = ws.workbook;
     const start = decodeCell(a);
     const end = decodeCell(b ?? a);
     for (let r = start.r; r <= end.r; r++) {
       for (let c = start.c; c <= end.c; c++) borderAll(ws.getCell(r, c));
     }
-    void wb;
   }
 }
 
 function decodeCell(ref: string): { r: number; c: number } {
-  const m = /^([A-Z]+)(\d+)$/.exec(ref);
+  const m = /^([A-Z]+)(\d+)$/.exec(ref.replace(/\$/g, ""));
   if (!m) return { r: 1, c: 1 };
   let c = 0;
   for (const ch of m[1]) c = c * 26 + (ch.charCodeAt(0) - 64);
   return { r: Number(m[2]), c };
+}
+
+function decodeRange(range: string): { r1: number; c1: number; r2: number; c2: number } {
+  const [a, b] = range.split(":");
+  const s = decodeCell(a);
+  const e = decodeCell(b ?? a);
+  return { r1: s.r, c1: s.c, r2: e.r, c2: e.c };
+}
+
+function encodeCell(r: number, c: number): string {
+  let s = "";
+  let n = c;
+  while (n > 0) {
+    const rem = (n - 1) % 26;
+    s = String.fromCharCode(65 + rem) + s;
+    n = Math.floor((n - 1) / 26);
+  }
+  return `${s}${r}`;
 }
 
 function pctLabel(stage: BillingStage): string {
@@ -140,6 +175,662 @@ function sanitizeSheetName(name: string, used: Set<string>): string {
   return out;
 }
 
+function templatePeriodText(start: string, end: string): string {
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const fmt = (iso: string) => {
+    const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+    if (!y || !m || !d) return iso;
+    return `${String(d).padStart(2, "0")}-${MONTHS[m - 1] ?? ""}`;
+  };
+  return `${fmt(start)} to ${fmt(end)}`;
+}
+
+function utcDate(iso: string | null | undefined): Date {
+  if (iso) {
+    const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+    if (y && m && d) return new Date(Date.UTC(y, m - 1, d));
+  }
+  const now = new Date();
+  return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+}
+
+function clearCell(ws: Worksheet, r: number, c: number) {
+  const cell = ws.getCell(r, c);
+  cell.value = null;
+  cell.style = {};
+}
+
+interface TemplateImage {
+  id: number;
+  col: number;
+  width: number;
+  height: number;
+}
+
+function logosFromMop(mop: Worksheet): TemplateImage[] {
+  return mop
+    .getImages()
+    .map((img: any) => ({
+      id: img.imageId as number,
+      col: (img.range?.tl?.nativeCol ?? 0) as number,
+      width: Math.max(40, Math.round(img.range?.ext?.width ?? 140)),
+      height: Math.max(30, Math.round(img.range?.ext?.height ?? 70)),
+    }))
+    .sort((a, b) => a.col - b.col);
+}
+
+async function loadTemplateWorkbook(contract: BillingContract): Promise<Workbook> {
+  const ExcelJS = await loadExcel();
+  const base = (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? "/";
+  const url = `${base}billing/RA-01_${contract.work_type}_printed.xlsx`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Template workbook not found: ${url}`);
+  const data = await res.arrayBuffer();
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(data as never);
+  wb.calcProperties.fullCalcOnLoad = true;
+  return wb;
+}
+
+function updateMop(args: {
+  mop: Worksheet;
+  contract: BillingContract;
+  bill: BillingBill;
+  totals: BillTotals;
+  isDraft: boolean;
+  submission: string;
+}) {
+  const { mop, bill, totals, isDraft, submission } = args;
+  const raLabel = `RA BILL - ${String(bill.ra_seq).padStart(2, "0")}${isDraft ? " (DRAFT)" : ""}`;
+  mop.getCell("A3").value = raLabel;
+  mop.getCell("D3").value = templatePeriodText(bill.period_start, bill.period_end);
+  mop.getCell("D4").value = utcDate(submission);
+  mop.getCell("C9").value = totals.contractValue;
+  mop.getCell("C10").value = totals.taxable;
+
+  const rows: [number, number, number, number][] = [
+    [12, totals.prevTaxable, totals.taxable, totals.cumulativeTaxable],
+    [13, 0, 0, 0],
+    [14, 0, 0, 0],
+    [15, totals.prevTaxable, totals.taxable, totals.cumulativeTaxable],
+    [16, totals.prevTaxable, totals.taxable, totals.cumulativeTaxable],
+    [17, totals.prevGst, totals.gst, totals.cumulativeGst],
+    [18, totals.prevGross, totals.gross, totals.cumulativeGross],
+    [19, 0, 0, 0],
+    [20, totals.prevGross, totals.gross, totals.cumulativeGross],
+    [21, totals.prevIncomeTax, totals.incomeTax, totals.prevIncomeTax + totals.incomeTax],
+    [22, totals.prevLabourCess, totals.labourCess, totals.prevLabourCess + totals.labourCess],
+    [23, totals.prevGstTds, totals.gstTds, totals.prevGstTds + totals.gstTds],
+    [24, totals.prevRecoveries, totals.recoveries, totals.cumulativeRecoveries],
+    [25, totals.prevNet, totals.net, totals.cumulativeNet],
+  ];
+  for (const [r, cVal, dVal, eVal] of rows) {
+    mop.getCell(r, 3).value = cVal;
+    mop.getCell(r, 4).value = dVal;
+    mop.getCell(r, 5).value = eVal;
+  }
+  mop.getCell("A26").value = `Net Amount payable (in words): ${totals.amountInWords}`;
+}
+
+function updateGstInvoice(args: {
+  gst: Worksheet;
+  contract: BillingContract;
+  bill: BillingBill;
+  totals: BillTotals;
+  submission: string;
+  invoiceNo: string;
+}) {
+  const { gst, contract, totals, submission, invoiceNo } = args;
+  gst.getCell("B2").value = contract.project_name ?? "";
+  gst.getCell("B12").value = invoiceNo;
+  gst.getCell("B13").value = utcDate(submission);
+  gst.getCell("B19").value = contract.project_name ?? "";
+  gst.getCell("B20").value = `CGST @ ${num(contract.cgst_rate)}%`;
+  gst.getCell("B21").value = `SGST @ ${num(contract.sgst_rate)}%`;
+  gst.getCell("F19").value = totals.taxable;
+  gst.getCell("F20").value = (totals.taxable * num(contract.cgst_rate)) / 100;
+  gst.getCell("F21").value = (totals.taxable * num(contract.sgst_rate)) / 100;
+  gst.getCell("F22").value = totals.gst;
+  gst.getCell("F23").value = totals.gross;
+  gst.getCell("F24").value = totals.gross;
+  gst.getCell("B25").value = totals.amountInWords;
+  gst.getCell("A26").value = `For ${(contract.contractor_name ?? "").replace(/^M\/s\.?\s*/i, "")}`;
+}
+
+function updateAop(args: {
+  aop: Worksheet;
+  model: BillModel;
+  allItems: BillingItem[];
+  allStages: BillingStage[];
+  totals: BillTotals;
+  aopInvoice: string;
+  bill: BillingBill;
+}) {
+  const { aop, model, allItems, allStages, totals, aopInvoice, bill } = args;
+  const RNAME = (v: unknown) =>
+    String(v ?? "")
+      .replace(/\s+/g, "")
+      .toLowerCase();
+  aop.getCell("I4").value = `INVOICE NO:- ${aopInvoice}`;
+  aop.getCell("I6").value = templatePeriodText(bill.period_start, bill.period_end);
+
+  const contractItems = allItems.filter((i) => i.contract_key === model.contract.key);
+  const itemByNorm = new Map(contractItems.map((i) => [RNAME(i.code), i]));
+  const stageByNorm = new Map(
+    allStages
+      .filter((s) => s.contract_key === model.contract.key)
+      .map((s) => [RNAME(s.code), s]),
+  );
+  const modelRowByStage = new Map(model.rows.map((r) => [r.stage.id, r]));
+
+  let totalRow = 0;
+  for (let r = 9; r <= aop.rowCount; r++) {
+    const a = String(aop.getCell(r, 1).value ?? "").trim().toLowerCase();
+    if (a === "total" || a.startsWith("total contract value")) {
+      totalRow = r;
+      break;
+    }
+    if (a && !/^[\d.a-z() ()]+$/i.test(a) && r > 5) {
+      // stop scanning after the catalog ends; avoids picking unrelated notes far below
+      if (r > 400) break;
+    }
+  }
+  const lastDataRow = totalRow > 0 ? totalRow - 1 : aop.rowCount;
+
+  const dynamicCols = [3, 8, 9, 10, 11, 12, 13, 14];
+  for (let r = 9; r <= lastDataRow; r++) {
+    const raw = aop.getCell(r, 1).value;
+    const norm = RNAME(raw);
+    if (!norm) continue;
+    const st = stageByNorm.get(norm);
+    if (st) {
+      const mr = modelRowByStage.get(st.id);
+      const item = contractItems.find((i) => i.id === st.item_id);
+      if (!item || item.active === false) {
+        for (const c of dynamicCols) aop.getCell(r, c).value = 0;
+        aop.getRow(r).hidden = true;
+        continue;
+      }
+      if (mr) {
+        aop.getCell(r, 3).value = mr.C;
+        aop.getCell(r, 8).value = mr.H;
+        aop.getCell(r, 9).value = mr.I;
+        aop.getCell(r, 10).value = mr.J;
+        aop.getCell(r, 11).value = mr.K;
+        aop.getCell(r, 12).value = mr.L;
+        aop.getCell(r, 13).value = mr.M;
+        aop.getCell(r, 14).value = mr.N;
+      }
+      continue;
+    }
+    const item = itemByNorm.get(norm);
+    if (item && item.active === false) {
+      for (const c of dynamicCols) aop.getCell(r, c).value = 0;
+      aop.getRow(r).hidden = true;
+      continue;
+    }
+    // Item/group header rows sometimes contain shared formula clones; replace them with 0
+    // so overwriting their master cells does not leave dangling shared formulas.
+    for (const c of dynamicCols) {
+      const cell = aop.getCell(r, c);
+      const model = (cell as any).model;
+      if (model && (model.type === 6 || model.formula || model.sharedFormula)) {
+        cell.value = 0;
+      }
+    }
+  }
+
+  if (totalRow > 0) {
+    aop.getCell(totalRow, 8).value = totals.contractValue;
+    aop.getCell(totalRow, 12).value = totals.prevTaxable;
+    aop.getCell(totalRow, 13).value = totals.taxable;
+    aop.getCell(totalRow, 14).value = totals.cumulativeTaxable;
+  }
+}
+
+interface PrintRow {
+  kind: "item" | "stage";
+  item: BillingItem;
+  row?: BillModel["rows"][number];
+}
+
+function rebuildPrintAbstract(args: {
+  sheet: Worksheet;
+  contract: BillingContract;
+  bill: BillingBill;
+  model: BillModel;
+  totals: BillTotals;
+  aopInvoice: string;
+  isPe: boolean;
+}) {
+  const { sheet, bill, model, totals, aopInvoice, isPe } = args;
+  const maxCols = isPe ? 8 : 14;
+  const dataStart = isPe ? 5 : 9;
+
+  let totalRow = 0;
+  for (let r = dataStart; r <= sheet.rowCount; r++) {
+    const a = String(sheet.getCell(r, 1).value ?? "").trim().toLowerCase();
+    if (a.startsWith("total contract value")) {
+      totalRow = r;
+      break;
+    }
+  }
+
+  // Update header fields on both print sheets.
+  if (isPe) {
+    // PE Sheet1 has no invoice header block in the printed template; keep its 3-row table header.
+  } else {
+    sheet.getCell("I4").value = `INVOICE NO:- ${aopInvoice}`;
+    sheet.getCell("I6").value = templatePeriodText(bill.period_start, bill.period_end);
+  }
+
+  const itemStyleRow = isPe ? 5 : 9;
+  const stageStyleRow = isPe ? 6 : 10;
+  const itemHeight = sheet.getRow(itemStyleRow).height;
+  const stageHeight = sheet.getRow(stageStyleRow).height;
+  const snapshotStyleRow = (row: number) =>
+    Array.from({ length: maxCols }, (_, i) =>
+      JSON.parse(JSON.stringify(sheet.getCell(row, i + 1).style ?? {})),
+    );
+  const itemStyleSnapshot = snapshotStyleRow(itemStyleRow);
+  const stageStyleSnapshot = snapshotStyleRow(stageStyleRow);
+
+  const claimedItems = model.items
+    .filter((m) => m.rows.some((r) => Math.abs(r.J) > 1e-9 || Math.abs(r.M) > 1e-9))
+    .sort((a, b) => (a.item.sort_order ?? 0) - (b.item.sort_order ?? 0));
+
+  const outRows: PrintRow[] = [];
+  for (const m of claimedItems) {
+    if (m.item.active === false) continue;
+    outRows.push({ kind: "item", item: m.item });
+    for (const stRow of m.rows) {
+      if (isPe && Math.abs(stRow.J) <= 1e-9 && Math.abs(stRow.M) <= 1e-9) continue;
+      outRows.push({ kind: "stage", item: m.item, row: stRow });
+    }
+  }
+
+  const oldMaxRow = Math.max(sheet.rowCount, totalRow > 0 ? sheet.rowCount : dataStart + outRows.length - 1);
+  const existingMerges = ((sheet as any).model?.merges as string[] | undefined) ?? [];
+  const tailStartTemplate = totalRow > 0 ? totalRow : 0;
+  const tailMerges = existingMerges.filter((rg) => decodeRange(rg).r1 >= tailStartTemplate && tailStartTemplate > 0);
+
+  // Snapshot total/signature block (LMC AOP_for Print) before clearing.
+  const tailRows: { height?: number; cells: { value: any; style: any }[] }[] = [];
+  if (totalRow > 0) {
+    for (let r = totalRow; r <= oldMaxRow; r++) {
+      const cells: { value: any; style: any }[] = [];
+      for (let c = 1; c <= maxCols; c++) {
+        const cell = sheet.getCell(r, c);
+        cells.push({ value: cell.value, style: JSON.parse(JSON.stringify(cell.style ?? {})) });
+      }
+      tailRows.push({ height: sheet.getRow(r).height, cells });
+    }
+  }
+
+  // Clear the whole dynamic area and its merges.
+  for (const rg of existingMerges) {
+    if (decodeRange(rg).r1 >= dataStart) {
+      try {
+        sheet.unMergeCells(rg);
+      } catch {
+        // ignore malformed merge
+      }
+    }
+  }
+  for (let r = dataStart; r <= Math.max(oldMaxRow, dataStart + outRows.length + 5); r++) {
+    for (let c = 1; c <= maxCols; c++) clearCell(sheet, r, c);
+  }
+
+  // Write item/stage rows using the template row styles captured before clearing.
+  outRows.forEach((entry, idx) => {
+    const dstRow = dataStart + idx;
+    const styleSnap = entry.kind === "item" ? itemStyleSnapshot : stageStyleSnapshot;
+    for (let c = 1; c <= maxCols; c++) {
+      sheet.getCell(dstRow, c).style = JSON.parse(JSON.stringify(styleSnap[c - 1] ?? {}));
+    }
+    sheet.getRow(dstRow).height = entry.kind === "item" ? itemHeight : stageHeight;
+    if (entry.kind === "item") {
+      sheet.getCell(dstRow, 1).value = entry.item.code;
+      sheet.getCell(dstRow, 2).value = entry.item.title;
+      return;
+    }
+    const r = entry.row!;
+    const st = r.stage;
+    sheet.getCell(dstRow, 1).value = st.code;
+    sheet.getCell(dstRow, 2).value = st.description ?? "";
+    if (isPe) {
+      // PE print abstract lists only this-bill claimed stages with this-bill qty/amount.
+      sheet.getCell(dstRow, 3).value = r.J;
+      sheet.getCell(dstRow, 4).value = st.uom ?? entry.item.uom ?? "";
+      sheet.getCell(dstRow, 5).value = num(st.base_rate);
+      sheet.getCell(dstRow, 6).value = num(st.percent);
+      sheet.getCell(dstRow, 7).value = num(st.payable_rate);
+      sheet.getCell(dstRow, 8).value = r.M;
+    } else {
+      sheet.getCell(dstRow, 3).value = r.C;
+      sheet.getCell(dstRow, 4).value = st.uom ?? entry.item.uom ?? "";
+      sheet.getCell(dstRow, 5).value = num(st.base_rate);
+      sheet.getCell(dstRow, 6).value = num(st.percent);
+      sheet.getCell(dstRow, 7).value = num(st.payable_rate);
+      sheet.getCell(dstRow, 8).value = r.H;
+      sheet.getCell(dstRow, 9).value = r.I;
+      sheet.getCell(dstRow, 10).value = r.J;
+      sheet.getCell(dstRow, 11).value = r.K;
+      sheet.getCell(dstRow, 12).value = r.L;
+      sheet.getCell(dstRow, 13).value = r.M;
+      sheet.getCell(dstRow, 14).value = r.N;
+    }
+  });
+
+  let lastRow = dataStart + outRows.length - 1;
+  if (tailRows.length > 0) {
+    const newTailStart = dataStart + outRows.length;
+    const delta = newTailStart - totalRow;
+    tailRows.forEach((trow, j) => {
+      const dstRow = newTailStart + j;
+      if (trow.height != null) sheet.getRow(dstRow).height = trow.height;
+      trow.cells.forEach((c, idx) => {
+        const cell = sheet.getCell(dstRow, idx + 1);
+        cell.value = c.value;
+        cell.style = JSON.parse(JSON.stringify(c.style ?? {}));
+      });
+    });
+    for (const rg of tailMerges) {
+      const d = decodeRange(rg);
+      const shifted = `${encodeCell(d.r1 + delta, d.c1)}:${encodeCell(d.r2 + delta, d.c2)}`;
+      try {
+        sheet.mergeCells(shifted);
+      } catch {
+        // ignore duplicate/malformed merge
+      }
+    }
+    // Overwrite total row values with live totals.
+    const tr = newTailStart;
+    sheet.getCell(tr, 1).value = "Total Contract Value";
+    for (let c = 2; c <= maxCols; c++) {
+      if (c !== 8 && c !== 12 && c !== 13 && c !== 14) sheet.getCell(tr, c).value = null;
+    }
+    sheet.getCell(tr, 8).value = totals.contractValue;
+    sheet.getCell(tr, 12).value = totals.prevTaxable;
+    sheet.getCell(tr, 13).value = totals.taxable;
+    sheet.getCell(tr, 14).value = totals.cumulativeTaxable;
+    lastRow = newTailStart + tailRows.length - 1;
+  }
+
+  if (isPe) {
+    sheet.pageSetup.printArea = `A3:H${Math.max(3, lastRow)}`;
+  } else {
+    sheet.pageSetup.printArea = `A1:N${Math.max(1, lastRow)}`;
+  }
+}
+
+function addMeasurementSheet(args: {
+  wb: Workbook;
+  usedNames: Set<string>;
+  contract: BillingContract;
+  bill: BillingBill;
+  item: BillingItem;
+  itemClaims: BillingClaimLine[];
+  entryById: Map<string, BillingWorkEntry>;
+  siteAliasMap: Map<string, string>;
+  locName: Map<string, string>;
+  logos: TemplateImage[];
+  periodText: string;
+}) {
+  const {
+    wb,
+    usedNames,
+    contract,
+    bill,
+    item,
+    itemClaims,
+    entryById,
+    siteAliasMap,
+    locName,
+    logos,
+    periodText,
+  } = args;
+  const entryIds = [...new Set(itemClaims.map((c) => c.entry_id))];
+  const itemEntries = entryIds
+    .map((id) => entryById.get(id))
+    .filter(Boolean) as BillingWorkEntry[];
+  if (itemEntries.length === 0) return;
+
+  const flatRows: { row: FlatDetailRow; entry: BillingWorkEntry }[] = [];
+  const manualRows: BillingWorkEntry[] = [];
+  for (const e of itemEntries) {
+    const rows = e.details?.rows ?? [];
+    if (rows.length > 0) {
+      for (const row of rows) flatRows.push({ row, entry: e });
+    } else {
+      manualRows.push(e);
+    }
+  }
+  const flatMode = flatRows.length > 0;
+  const sheet = wb.addWorksheet(sanitizeSheetName(`MS ${item.code}`, usedNames), {
+    properties: { defaultRowHeight: 18 },
+  });
+  const nCols = flatMode ? 11 : 7;
+  const lastColLetter = flatMode ? "K" : "G";
+  sheet.columns = flatMode
+    ? [
+        { width: 6 },
+        { width: 26 },
+        { width: 26 },
+        { width: 12 },
+        { width: 13 },
+        { width: 12 },
+        { width: 15 },
+        { width: 16 },
+        { width: 14 },
+        { width: 9 },
+        { width: 18 },
+      ]
+    : [
+        { width: 6 },
+        { width: 30 },
+        { width: 26 },
+        { width: 13 },
+        { width: 12 },
+        { width: 9 },
+        { width: 28 },
+      ];
+
+  // Template-style top logo band (3 logos from the printed template).
+  sheet.getRow(1).height = 81;
+  logos.forEach((logo, idx) => {
+    const col = idx === 0 ? 0.12 : idx === 1 ? (flatMode ? 4.1 : 2.35) : flatMode ? 8.1 : 4.55;
+    sheet.addImage(logo.id, {
+      tl: { col, row: 0.06 } as never,
+      ext: { width: logo.width, height: logo.height },
+      editAs: "oneCell",
+    } as never);
+  });
+
+  mergeText(sheet, `A2:${lastColLetter}2`, "MEASUREMENT SHEET", {
+    bold: true,
+    size: 14,
+    align: "center",
+  });
+  sheet.getRow(2).height = 22;
+  mergeText(sheet, `A3:${lastColLetter}3`, `SOR ITEM NO: ${item.code}`, {
+    bold: true,
+    align: "left",
+  });
+  mergeText(sheet, `A4:${lastColLetter}4`, item.title, {
+    bold: true,
+    align: "left",
+    wrap: true,
+  });
+  sheet.getRow(4).height = 28;
+  mergeText(sheet, `A5:${lastColLetter}5`, contract.project_name ?? "", { size: 9 });
+  mergeText(sheet, `A6:${lastColLetter}6`, `CLIENT: ${contract.client_name ?? "GAIL Gas Limited"}`, {
+    size: 9,
+  });
+  mergeText(
+    sheet,
+    `A7:${lastColLetter}7`,
+    `CONSULTANT: ${contract.consultant_name ?? "M/s Resonance Energy Pvt Ltd"}`,
+    { size: 9 },
+  );
+  mergeText(sheet, `A8:${lastColLetter}8`, `CONTRACTOR: ${contract.contractor_name ?? ""}`, {
+    size: 9,
+  });
+  mergeText(
+    sheet,
+    `A9:${lastColLetter}9`,
+    `${contract.loa_text ?? ""}   |   ${bill.ra_no}   |   ${periodText}`,
+    { size: 9 },
+  );
+  sheet.getRow(9).height = 26;
+
+  const headerRow = 10;
+  if (flatMode) {
+    const h = [
+      "S. No.",
+      "Address",
+      "Inspection report No.",
+      "House No.",
+      "Date",
+      item.flat_source === "gi_length" || item.flat_source === "mlc_length"
+        ? "Length (m)"
+        : "Qty",
+      "BP No.",
+      "Meter No.",
+      "Meter Make",
+      "LHS/RHS",
+      "Remark",
+    ];
+    h.forEach((x, i) => (sheet.getCell(headerRow, i + 1).value = x));
+    styleRange(sheet, headerRow, 1, headerRow, nCols, {
+      bold: true,
+      fill: COLORS.lightGray,
+      border: true,
+      align: "center",
+      wrap: true,
+    });
+    let sr = headerRow + 1;
+    let total = 0;
+    flatRows.forEach(({ row, entry }, idx) => {
+      sheet.getCell(sr, 1).value = idx + 1;
+      sheet.getCell(sr, 2).value =
+        row.address ??
+        siteAliasMap.get(entry.location_id ?? "") ??
+        locName.get(entry.location_id ?? "") ??
+        "";
+      sheet.getCell(sr, 3).value = row.inspection_report_no ?? entry.inspection_report_no ?? "";
+      sheet.getCell(sr, 4).value = row.house_no;
+      sheet.getCell(sr, 5).value = prettyDate(row.date ?? entry.work_date);
+      const q = sheet.getCell(sr, 6);
+      q.value = num(row.qty);
+      q.numFmt = "#,##0.000";
+      total += num(row.qty);
+      sheet.getCell(sr, 7).value = row.bp_no ?? "";
+      sheet.getCell(sr, 8).value = row.meter_no ?? "";
+      sheet.getCell(sr, 9).value = row.meter_make ?? "";
+      sheet.getCell(sr, 10).value = row.meter_side ?? "";
+      sheet.getCell(sr, 11).value = entry.remarks ?? "";
+      styleRange(sheet, sr, 1, sr, nCols, { border: true, wrap: true });
+      sheet.getRow(sr).height = 24;
+      sr++;
+    });
+    sheet.getCell(sr, 4).value = "Total";
+    const tQ = sheet.getCell(sr, 6);
+    tQ.value = total;
+    tQ.numFmt = "#,##0.000";
+    styleRange(sheet, sr, 1, sr, nCols, {
+      bold: true,
+      fill: COLORS.lightGray,
+      border: true,
+    });
+    mergeText(
+      sheet,
+      `A${sr + 2}:${lastColLetter}${sr + 2}`,
+      "Certified that the work is done as per drawings, specifications and approved deviations.",
+      { size: 9 },
+    );
+    sheet.getCell(sr + 4, 1).value = (contract.contractor_name ?? "").replace(/^M\/s\.?\s*/i, "").toUpperCase();
+    sheet.getCell(sr + 4, 5).value = `For ${(contract.consultant_name ?? "Resonance Energy Pvt Ltd").toUpperCase()}`;
+    sheet.getCell(sr + 4, 9).value = `For ${(contract.client_name ?? "GAIL Gas Limited").toUpperCase()}`;
+    styleRange(sheet, sr + 4, 1, sr + 4, nCols, { bold: true });
+    sheet.getCell(sr + 5, 1).value = "Sign:";
+    sheet.getCell(sr + 5, 5).value = "Sign:";
+    sheet.getCell(sr + 5, 9).value = "Sign:";
+    sheet.getCell(sr + 6, 1).value = "Date:";
+    sheet.getCell(sr + 6, 5).value = "Date:";
+    sheet.getCell(sr + 6, 9).value = "Date:";
+    sheet.getCell(sr + 7, 1).value = "Name :";
+    sheet.getCell(sr + 7, 2).value = contract.contractor_sign_name ?? "";
+    sheet.getCell(sr + 7, 5).value = "Name :";
+    sheet.getCell(sr + 7, 9).value = "Name :";
+  } else {
+    const h = ["S. No.", "Address", "Inspection Report No.", "Date", "Quantity", "UOM", "Remarks"];
+    h.forEach((x, i) => (sheet.getCell(headerRow, i + 1).value = x));
+    styleRange(sheet, headerRow, 1, headerRow, nCols, {
+      bold: true,
+      fill: COLORS.lightGray,
+      border: true,
+      align: "center",
+      wrap: true,
+    });
+    let sr = headerRow + 1;
+    let total = 0;
+    manualRows.forEach((e, idx) => {
+      sheet.getCell(sr, 1).value = idx + 1;
+      sheet.getCell(sr, 2).value =
+        siteAliasMap.get(e.location_id ?? "") ?? locName.get(e.location_id ?? "") ?? "";
+      sheet.getCell(sr, 3).value = e.inspection_report_no ?? "";
+      sheet.getCell(sr, 4).value = prettyDate(e.work_date);
+      const q = sheet.getCell(sr, 5);
+      q.value = num(e.qty);
+      q.numFmt = "#,##0.000";
+      total += num(e.qty);
+      sheet.getCell(sr, 6).value = e.uom ?? item.uom ?? "";
+      sheet.getCell(sr, 7).value = e.remarks ?? "";
+      styleRange(sheet, sr, 1, sr, nCols, { border: true, wrap: true });
+      sheet.getRow(sr).height = 24;
+      sr++;
+    });
+    sheet.getCell(sr, 4).value = "Total";
+    const tQ = sheet.getCell(sr, 5);
+    tQ.value = total;
+    tQ.numFmt = "#,##0.000";
+    styleRange(sheet, sr, 1, sr, nCols, {
+      bold: true,
+      fill: COLORS.lightGray,
+      border: true,
+    });
+    mergeText(
+      sheet,
+      `A${sr + 2}:${lastColLetter}${sr + 2}`,
+      "Certified that the work is done as per drawings, specifications and approved deviations.",
+      { size: 9 },
+    );
+    sheet.getCell(sr + 4, 1).value = (contract.contractor_name ?? "").replace(/^M\/s\.?\s*/i, "").toUpperCase();
+    sheet.getCell(sr + 4, 3).value = `For ${(contract.consultant_name ?? "Resonance Energy Pvt Ltd").toUpperCase()}`;
+    sheet.getCell(sr + 4, 6).value = `For ${(contract.client_name ?? "GAIL Gas Limited").toUpperCase()}`;
+    styleRange(sheet, sr + 4, 1, sr + 4, nCols, { bold: true });
+    sheet.getCell(sr + 5, 1).value = "Sign:";
+    sheet.getCell(sr + 5, 3).value = "Sign:";
+    sheet.getCell(sr + 5, 6).value = "Sign:";
+    sheet.getCell(sr + 6, 1).value = "Date:";
+    sheet.getCell(sr + 6, 3).value = "Date:";
+    sheet.getCell(sr + 6, 6).value = "Date:";
+    sheet.getCell(sr + 7, 1).value = "Name :";
+    sheet.getCell(sr + 7, 2).value = contract.contractor_sign_name ?? "";
+    sheet.getCell(sr + 7, 3).value = "Name :";
+    sheet.getCell(sr + 7, 6).value = "Name :";
+  }
+  sheet.pageSetup = {
+    orientation: flatMode ? "landscape" : "portrait",
+    fitToPage: true,
+    fitToWidth: 1,
+    fitToHeight: 0,
+    paperSize: 9,
+  };
+  sheet.pageSetup.printArea = `A1:${lastColLetter}${sheet.rowCount}`;
+}
+
 export interface BuildBillingWorkbookArgs {
   contract: BillingContract;
   bill: BillingBill;
@@ -156,18 +847,13 @@ export interface BuildBillingWorkbookArgs {
 }
 
 export async function buildBillingWorkbook(args: BuildBillingWorkbookArgs): Promise<Blob> {
-  const ExcelJS = await loadExcel();
   const { contract, bill, model, allItems, allStages, entries, claimLines, requiredDocs } = args;
   const { totals } = model;
   const isDraft = bill.status === "open" || bill.status === "ready";
-  const wb = new ExcelJS.Workbook();
-  wb.creator = "GAIL Attendance Register";
-  wb.company = contract.contractor_name ?? "";
-  wb.title = `${bill.ra_no} · ${contract.name}`;
-  wb.created = new Date();
-  wb.calcProperties.fullCalcOnLoad = true;
-
   const ckey = contract.key;
+  const isPe = contract.work_type === "PE";
+  const printName = isPe ? "Sheet1" : "AOP_for Print";
+
   const siteAliasMap = new Map(
     args.siteAliases.filter((a) => a.contract_key === ckey).map((a) => [a.location_id, a.alias]),
   );
@@ -175,377 +861,95 @@ export async function buildBillingWorkbook(args: BuildBillingWorkbookArgs): Prom
   const itemById = new Map(allItems.filter((i) => i.contract_key === ckey).map((i) => [i.id, i]));
   const stageById = new Map(allStages.filter((s) => s.contract_key === ckey).map((s) => [s.id, s]));
   const entryById = new Map(entries.map((e) => [e.id, e]));
-  const periodText = prettyPeriod(bill.period_start, bill.period_end);
-  const submission = bill.submission_date ?? (bill.status === "finalised" || bill.status === "sent" ? new Date().toISOString().slice(0, 10) : "");
-  const raBillLabel = `RA BILL - ${String(bill.ra_seq).padStart(2, "0")}${isDraft ? "  (DRAFT)" : ""}`;
-  const invoiceNo = bill.gst_invoice_no ?? `${contract.gst_invoice_prefix ?? "GG/RA-"}${String(bill.ra_seq).padStart(2, "0")}`;
+  const periodText = templatePeriodText(bill.period_start, bill.period_end);
+  const submission = bill.submission_date ?? new Date().toISOString().slice(0, 10);
+  const invoiceNo =
+    bill.gst_invoice_no ??
+    `${contract.gst_invoice_prefix ?? "GG/RA-"}${String(bill.ra_seq).padStart(2, "0")}`;
   const aopInvoice = `${contract.aop_invoice_prefix ?? "AK/GGL/RA-"}${String(bill.ra_seq).padStart(2, "0")}`;
-  const prevIncomeTax = totals.prevIncomeTax;
-  const prevLabourCess = totals.prevLabourCess;
-  const prevGstTds = totals.prevGstTds;
-  const cumIncomeTax = prevIncomeTax + totals.incomeTax;
-  const cumLabourCess = prevLabourCess + totals.labourCess;
-  const cumGstTds = prevGstTds + totals.gstTds;
 
-  /* ---------------------------------------------------------------- */
-  /* MOP                                                               */
-  /* ---------------------------------------------------------------- */
-  const mop = wb.addWorksheet("MOP", { properties: { defaultRowHeight: 18 } });
-  mop.columns = [{ width: 7 }, { width: 38 }, { width: 19 }, { width: 19 }, { width: 19 }];
-  mergeText(mop, "A2:E2", "MEMORANDUM OF PAYMENT", { bold: true, size: 14, align: "center" });
-  mop.getCell("A3").value = raBillLabel;
-  mop.getCell("A3").font = { bold: true, size: 11 };
-  mop.getCell("C3").value = "Measurement Period:";
-  mop.getCell("D3").value = periodText;
-  mergeText(mop, "D3:E3", periodText);
-  mop.getCell("C4").value = "Date of Submission:";
-  mop.getCell("D4").value = submission ? prettyDate(submission) : "—";
-  mergeText(mop, "D4:E4", submission ? prettyDate(submission) : "—");
+  const wb = await loadTemplateWorkbook(contract);
+  wb.creator = "GAIL Attendance Register";
+  wb.company = contract.contractor_name ?? "";
+  wb.title = `${bill.ra_no} · ${contract.name}`;
+  wb.calcProperties.fullCalcOnLoad = true;
 
-  const infoRows: [string, string, string][] = [
-    ["1", "Name of Work:", contract.project_name ?? ""],
-    ["2", "Name of Contactor:", contract.contractor_name ?? ""],
-    ["3", "PAN No:", contract.pan_no ?? ""],
-    ["4", "FOA No. and Date:", contract.loa_text ?? ""],
-  ];
-  infoRows.forEach(([sl, label, val], idx) => {
-    const r = 5 + idx;
-    mop.getCell(r, 1).value = sl;
-    mop.getCell(r, 2).value = label;
-    mop.getCell(r, 2).font = { bold: true };
-    mergeText(mop, `C${r}:E${r}`, val);
-  });
-  mop.getCell("A9").value = "5";
-  mop.getCell("B9").value = "Contract Value:";
-  mop.getCell("B9").font = { bold: true };
-  mergeText(mop, "C9:E9", totals.contractValue);
-  mop.getCell("C9").numFmt = "#,##0.00";
-  mop.getCell("A10").value = "6";
-  mop.getCell("B10").value = "Value of Work done:";
-  mop.getCell("B10").font = { bold: true };
-  mergeText(mop, "C10:E10", totals.taxable);
-  mop.getCell("C10").numFmt = "#,##0.00";
-
-  const mopHead = ["Sl.", "Description", "Upto Previous bill (Rs.)", "In This Bill (Rs.)", "Upto Date Bill (Rs.)"];
-  mopHead.forEach((h, i) => {
-    mop.getCell(11, i + 1).value = h;
-  });
-  styleRange(mop, 11, 1, 11, 5, { bold: true, fill: COLORS.navy, color: COLORS.white, align: "center", border: true });
-
-  const mopRows: [number, string, number, number, number][] = [
-    [12, "1. Value of Work done:", totals.prevTaxable, totals.taxable, totals.cumulativeTaxable],
-    [13, "2. Value for Extra Work", 0, 0, 0],
-    [14, "3. Value for AHR Work", 0, 0, 0],
-    [15, "4. Total Value of Work Done", totals.prevTaxable, totals.taxable, totals.cumulativeTaxable],
-    [16, "5. Taxable Value", totals.prevTaxable, totals.taxable, totals.cumulativeTaxable],
-    [17, "6. IGST (18%)", totals.prevGst, totals.gst, totals.cumulativeGst],
-    [18, "7. Total Amount (Sl.No.4+5+6)", totals.prevGross, totals.gross, totals.cumulativeGross],
-    [19, "8. Deduction", 0, 0, 0],
-    [20, "9. Gross Value of Work done (Sl.No.8-9)", totals.prevGross, totals.gross, totals.cumulativeGross],
-    [21, "10. Income Tax @ 1% On (Sl. No. 4)", prevIncomeTax, totals.incomeTax, cumIncomeTax],
-    [22, "11. Labour Cess @1% On (Sl. No.10)", prevLabourCess, totals.labourCess, cumLabourCess],
-    [23, "12. GST TDS @ 2% on (Sl No. 4)", prevGstTds, totals.gstTds, cumGstTds],
-    [24, "13. Total Recoveries (Sl.No.10+11+12+13)", totals.prevRecoveries, totals.recoveries, totals.cumulativeRecoveries],
-    [25, "14. Net Payable (Sl.No.9-13)", totals.prevNet, totals.net, totals.cumulativeNet],
-  ];
-  for (const [r, label, a, b, c] of mopRows) {
-    mop.getCell(r, 1).value = label.split(". ")[0].replace(".", "");
-    mop.getCell(r, 2).value = label.replace(/^\d+\.\s*/, "");
-    setMoney(mop, r, 3, a);
-    setMoney(mop, r, 4, b);
-    setMoney(mop, r, 5, c);
-    styleRange(mop, r, 1, r, 5, { border: true });
-    if (r === 15 || r === 18 || r === 25) {
-      styleRange(mop, r, 1, r, 5, { bold: true, fill: r === 25 ? COLORS.lightBlue : COLORS.lightGray });
-    }
+  const mop = wb.getWorksheet("MOP");
+  const gst = wb.getWorksheet("GST Invoice");
+  const abs = wb.getWorksheet(printName);
+  const aop = wb.getWorksheet("AOP");
+  if (!mop || !gst || !abs || !aop) {
+    throw new Error("Template workbook is missing one of the required sheets.");
   }
-  mergeText(mop, "A26:E26", `Net Amount payable (in words): ${totals.amountInWords}`, { bold: true, fill: COLORS.amber, border: true });
-  mop.getCell("A27").value = "Remarks : NILL";
-  mop.getCell("A28").value = "CERTIFIED THAT :";
-  mop.getCell("A28").font = { bold: true };
-  const cert = [
-    "This bill is not referred earlier.",
-    "The work has been executed satisfactorily as per terms & condition of the contract and in accordance with drawings / specifications issued / approved for the construction.",
-    "100% measurements have been checked.",
-    "All the Inspection Reports including preceeding activities, qualifying the stage payments have been verified",
-  ];
-  cert.forEach((txt, i) => {
-    const r = 29 + i;
-    mop.getCell(r, 1).value = i + 1;
-    mergeText(mop, `B${r}:E${r}`, txt);
-  });
-  mop.getCell("A33").value = "Remarks (if any):";
-  mop.getCell("A34").value = (contract.contractor_name ?? "").replace(/^M\/s\.?\s*/i, "").toUpperCase();
-  mop.getCell("C34").value = "For Resonance";
-  mop.getCell("E34").value = "For GAIL Gas Limited";
-  styleRange(mop, 34, 1, 34, 5, { bold: true, align: "center" });
-  mop.getCell("A35").value = "Sign";
-  mop.getCell("C35").value = "Sign";
-  mop.getCell("E35").value = "Sign";
-  mop.getCell("A36").value = "Date";
-  mop.getCell("C36").value = "Date";
-  mop.getCell("E36").value = "Date";
-  mop.getCell("A37").value = "Name";
-  mop.getCell("B37").value = contract.contractor_sign_name ?? "";
-  mop.getCell("C37").value = "Name";
-  mop.getCell("E37").value = "Name";
-  mop.pageSetup = { orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
-  mop.views = [{ state: "frozen", ySplit: 11 }];
+  const logos = logosFromMop(mop);
 
-  /* ---------------------------------------------------------------- */
-  /* Print abstract (AOP_for Print / Sheet1)                           */
-  /* ---------------------------------------------------------------- */
-  const printName = contract.work_type === "PE" ? "Sheet1" : "AOP_for Print";
-  const abs = wb.addWorksheet(printName, { properties: { defaultRowHeight: 18 } });
-  abs.columns = [
-    { width: 14 },
-    { width: 55 },
-    { width: 10 },
-    { width: 8 },
-    { width: 12 },
-    { width: 10 },
-    { width: 12 },
-    { width: 14 },
-    { width: 12 },
-    { width: 12 },
-    { width: 12 },
-    { width: 14 },
-    { width: 14 },
-    { width: 14 },
-  ];
-  mergeText(abs, "A2:B2", "Project:", { bold: true });
-  mergeText(abs, "C2:N2", contract.project_name ?? "");
-  mergeText(abs, "A3:B3", "Client:", { bold: true });
-  mergeText(abs, "C3:N3", contract.client_name ?? "GAIL Gas Limited");
-  mergeText(abs, "A4:B4", "Consultant:", { bold: true });
-  mergeText(abs, "C4:H4", contract.consultant_name ?? "M/s Resonance Energy Pvt Ltd");
-  mergeText(abs, "I4:N4", `INVOICE NO:- ${aopInvoice}`, { bold: true });
-  mergeText(abs, "A5:B5", "Contractor", { bold: true });
-  mergeText(abs, "C5:H5", contract.contractor_name ?? "");
-  mergeText(abs, "I5:N5", "MEASUREMENT PERIOD", { bold: true });
-  mergeText(abs, "A6:B6", "FOA", { bold: true });
-  mergeText(abs, "C6:H6", contract.loa_text ?? "");
-  mergeText(abs, "I6:N6", periodText);
-
-  const absHead = ["SOR No.", "Item Description", "Qty", "UOM", "Unit Rate", "% of payment", "Payable Rate", "Total Amount"];
-  absHead.forEach((h, i) => (abs.getCell(7, i + 1).value = h));
-  styleRange(abs, 7, 1, 7, 8, { bold: true, fill: COLORS.navy, color: COLORS.white, align: "center", border: true });
-  ["I", "J", "K", "L", "M", "N"].forEach((_, i) => (abs.getCell(8, 9 + i).value = ["Up to previous", "In this bill", "Cumulative", "Up to previous", "In this bill", "Cumulative"][i]));
-  mergeText(abs, "I7:K7", "Abstract of Quantity", { bold: true, fill: COLORS.blue, color: COLORS.white, align: "center", border: true });
-  mergeText(abs, "L7:N7", "Abstract of Payment", { bold: true, fill: COLORS.blue, color: COLORS.white, align: "center", border: true });
-  styleRange(abs, 8, 9, 8, 14, { bold: true, fill: COLORS.lightBlue, align: "center", border: true });
-
-  let ar = 9;
-  const absItems = model.items.filter((m) => m.C > 0.000001 || m.M > 0.000001 || m.J > 0.000001 || m.N > 0.000001);
-  for (const m of absItems) {
-    abs.getCell(ar, 1).value = m.item.code;
-    abs.getCell(ar, 2).value = m.item.title;
-    styleRange(abs, ar, 1, ar, 14, { bold: true, fill: COLORS.lightGray, border: true, wrap: true });
-    ar++;
-    for (const row of m.rows) {
-      const st = row.stage;
-      abs.getCell(ar, 1).value = st.code;
-      abs.getCell(ar, 2).value = st.description ?? "";
-      const cQty = abs.getCell(ar, 3);
-      cQty.value = row.C;
-      cQty.numFmt = "#,##0.000";
-      abs.getCell(ar, 4).value = st.uom ?? m.item.uom ?? "";
-      const er = abs.getCell(ar, 5);
-      er.value = num(st.base_rate);
-      er.numFmt = "#,##0.00";
-      const fr = abs.getCell(ar, 6);
-      fr.value = num(st.percent);
-      fr.numFmt = "0%";
-      const gr = abs.getCell(ar, 7);
-      gr.value = num(st.payable_rate);
-      gr.numFmt = "#,##0.00";
-      setMoney(abs, ar, 8, row.H);
-      const iq = abs.getCell(ar, 9);
-      iq.value = row.I;
-      iq.numFmt = "#,##0.000";
-      const jq = abs.getCell(ar, 10);
-      jq.value = row.J;
-      jq.numFmt = "#,##0.000";
-      const kq = abs.getCell(ar, 11);
-      kq.value = row.K;
-      kq.numFmt = "#,##0.000";
-      setMoney(abs, ar, 12, row.L);
-      setMoney(abs, ar, 13, row.M);
-      setMoney(abs, ar, 14, row.N);
-      styleRange(abs, ar, 1, ar, 14, { border: true, wrap: true });
-      ar++;
-    }
+  const keepNames = new Set(["MOP", "GST Invoice", printName, "AOP"]);
+  for (const ws of [...wb.worksheets]) {
+    if (!keepNames.has(ws.name)) wb.removeWorksheet(ws.id);
   }
-  abs.getCell(ar, 1).value = "Total Contract Value";
-  styleRange(abs, ar, 1, ar, 14, { bold: true, fill: COLORS.lightBlue, border: true });
-  setMoney(abs, ar, 8, totals.contractValue);
-  setMoney(abs, ar, 12, totals.prevTaxable);
-  setMoney(abs, ar, 13, totals.taxable);
-  setMoney(abs, ar, 14, totals.cumulativeTaxable);
-  abs.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
-  abs.views = [{ state: "frozen", ySplit: 8 }];
 
-  /* ---------------------------------------------------------------- */
-  /* Full AOP                                                          */
-  /* ---------------------------------------------------------------- */
-  const aop = wb.addWorksheet("AOP", { properties: { defaultRowHeight: 17 } });
-  aop.columns = abs.columns;
-  mergeText(aop, "A2:B2", "Project:", { bold: true });
-  mergeText(aop, "C2:N2", contract.project_name ?? "");
-  mergeText(aop, "A3:B3", "Client:", { bold: true });
-  mergeText(aop, "C3:N3", contract.client_name ?? "GAIL Gas Limited");
-  mergeText(aop, "A4:B4", "Consultant:", { bold: true });
-  mergeText(aop, "C4:H4", contract.consultant_name ?? "M/s Resonance Energy Pvt Ltd");
-  mergeText(aop, "I4:N4", `INVOICE NO:- ${aopInvoice}`, { bold: true });
-  mergeText(aop, "A5:B5", "Contractor", { bold: true });
-  mergeText(aop, "C5:H5", contract.contractor_name ?? "");
-  mergeText(aop, "I5:N5", "MEASUREMENT PERIOD", { bold: true });
-  mergeText(aop, "A6:B6", "FOA", { bold: true });
-  mergeText(aop, "C6:H6", contract.loa_text ?? "");
-  mergeText(aop, "I6:N6", periodText);
-  const aopHead = ["SOR No.", "Item Description", "Qty", "UOM", "Unit Rate", "% of payment", "Payable Rate", "Total Amount"];
-  aopHead.forEach((h, i) => (aop.getCell(7, i + 1).value = h));
-  styleRange(aop, 7, 1, 7, 8, { bold: true, fill: COLORS.navy, color: COLORS.white, align: "center", border: true });
-  ["Up to previous", "In this bill", "Cumulative", "Up to previous", "In this bill", "Cumulative"].forEach(
-    (h, i) => (aop.getCell(8, 9 + i).value = h),
-  );
-  mergeText(aop, "I7:K7", "Abstract of Quantity", { bold: true, fill: COLORS.blue, color: COLORS.white, align: "center", border: true });
-  mergeText(aop, "L7:N7", "Abstract of Payment", { bold: true, fill: COLORS.blue, color: COLORS.white, align: "center", border: true });
-  styleRange(aop, 8, 9, 8, 14, { bold: true, fill: COLORS.lightBlue, align: "center", border: true });
-
-  let arow = 9;
-  const staticItems = allItems
-    .filter((i) => i.contract_key === ckey && i.active)
-    .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
-  for (const item of staticItems) {
-    const stRows = allStages
-      .filter((s) => s.item_id === item.id)
-      .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
-    aop.getCell(arow, 1).value = item.code;
-    aop.getCell(arow, 2).value = item.title;
-    styleRange(aop, arow, 1, arow, 14, { bold: true, fill: COLORS.lightBlue, border: true, wrap: true });
-    arow++;
-    for (const st of stRows) {
-      const row = model.rows.find((r) => r.stage.id === st.id);
-      aop.getCell(arow, 1).value = st.code;
-      aop.getCell(arow, 2).value = st.description ?? "";
-      const cQ = aop.getCell(arow, 3);
-      cQ.value = row?.C ?? 0;
-      cQ.numFmt = "#,##0.000";
-      aop.getCell(arow, 4).value = st.uom ?? item.uom ?? "";
-      const eC = aop.getCell(arow, 5);
-      eC.value = num(st.base_rate);
-      eC.numFmt = "#,##0.00";
-      const fC = aop.getCell(arow, 6);
-      fC.value = num(st.percent);
-      fC.numFmt = "0%";
-      const gC = aop.getCell(arow, 7);
-      gC.value = num(st.payable_rate);
-      gC.numFmt = "#,##0.00";
-      setMoney(aop, arow, 8, row?.H ?? 0);
-      const iC = aop.getCell(arow, 9);
-      iC.value = row?.I ?? 0;
-      iC.numFmt = "#,##0.000";
-      const jC = aop.getCell(arow, 10);
-      jC.value = row?.J ?? 0;
-      jC.numFmt = "#,##0.000";
-      const kC = aop.getCell(arow, 11);
-      kC.value = row?.K ?? 0;
-      kC.numFmt = "#,##0.000";
-      setMoney(aop, arow, 12, row?.L ?? 0);
-      setMoney(aop, arow, 13, row?.M ?? 0);
-      setMoney(aop, arow, 14, row?.N ?? 0);
-      styleRange(aop, arow, 1, arow, 14, { border: true, wrap: true, fill: row && row.M !== 0 ? COLORS.green : undefined });
-      arow++;
-    }
-  }
-  aop.getCell(arow, 1).value = "Total Contract Value";
-  styleRange(aop, arow, 1, arow, 14, { bold: true, fill: COLORS.lightBlue, border: true });
-  setMoney(aop, arow, 8, totals.contractValue);
-  setMoney(aop, arow, 12, totals.prevTaxable);
-  setMoney(aop, arow, 13, totals.taxable);
-  setMoney(aop, arow, 14, totals.cumulativeTaxable);
-  aop.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
-  aop.views = [{ state: "frozen", ySplit: 8 }];
-
-  /* ---------------------------------------------------------------- */
-  /* GST Invoice                                                       */
-  /* ---------------------------------------------------------------- */
-  const gst = wb.addWorksheet("GST Invoice", { properties: { defaultRowHeight: 18 } });
-  gst.columns = [{ width: 6 }, { width: 44 }, { width: 12 }, { width: 12 }, { width: 12 }, { width: 18 }];
-  mergeText(gst, "A1:F1", "GST INVOICE", { bold: true, size: 14, align: "center" });
-  const gstInfo: [string, string, boolean][] = [
-    ["NAME OF THE PROJECT", contract.project_name ?? "", false],
-    ["FOA/WO NO.", contract.loa_text ?? "", false],
-    ["PAN NO.", contract.pan_no ?? "", false],
-    ["GSTIN", contract.gstin ?? "", false],
-    ["PLACE OF REG.", contract.place_of_supply ?? "", false],
-    ["PLACE FROM WHERE SERVICE/SUPPLY PROVIDED", contract.place_from ?? "", false],
-    ["GGL/GSTIN", contract.ggl_gstin ?? "", false],
-    ["PLACE OF REG.", contract.place_of_supply ?? "", false],
-    ["SAC/HSN CODE", contract.sac_code ?? "", false],
-    ["PLACE OF WORK", "BENGALURU, KARNATAKA", false],
-    ["INVOICE NO", invoiceNo, true],
-    ["INVOICE DATE", submission ? prettyDate(submission) : "—", false],
-    ["INVOICE TO", "Project Manager", false],
-  ];
-  gstInfo.forEach(([label, value], idx) => {
-    const r = 2 + idx;
-    gst.getCell(r, 1).value = label;
-    gst.getCell(r, 1).font = { bold: true, size: 9 };
-    mergeText(gst, `B${r}:F${r}`, value, { size: 9 });
+  updateMop({ mop, contract, bill, totals, isDraft, submission });
+  updateGstInvoice({ gst, contract, bill, totals, submission, invoiceNo });
+  updateAop({
+    aop,
+    model,
+    allItems,
+    allStages,
+    totals,
+    aopInvoice,
+    bill,
   });
-  gst.getCell(15, 1).value = "GAIL GAS LIMITED,S-44.3rd floor,M.S. Complex";
-  mergeText(gst, "B15:F15", "GAIL GAS LIMITED,S-44.3rd floor,M.S. Complex");
-  gst.getCell(16, 1).value = "New BEL Road";
-  mergeText(gst, "B16:F16", "New BEL Road");
-  gst.getCell(17, 1).value = "Bengaluru-560054.";
-  mergeText(gst, "B17:F17", "Bengaluru-560054.");
-  const gstHead = ["SL. No.", "DESCRIPTION", "", "", "", "AMOUNT PAYABLE   ( Rs. )"];
-  gstHead.forEach((h, i) => (gst.getCell(18, i + 1).value = h));
-  styleRange(gst, 18, 1, 18, 6, { bold: true, fill: COLORS.navy, color: COLORS.white, align: "center", border: true });
-  gst.getCell(19, 1).value = "A";
-  mergeText(gst, "B19:E19", contract.project_name ?? "");
-  setMoney(gst, 19, 6, totals.taxable);
-  gst.getCell(20, 1).value = "B";
-  mergeText(gst, "B20:E20", `CGST @ ${num(contract.cgst_rate)}%`);
-  setMoney(gst, 20, 6, (totals.taxable * num(contract.cgst_rate)) / 100);
-  gst.getCell(21, 1).value = "C";
-  mergeText(gst, "B21:E21", `SGST @ ${num(contract.sgst_rate)}%`);
-  setMoney(gst, 21, 6, (totals.taxable * num(contract.sgst_rate)) / 100);
-  gst.getCell(22, 1).value = "D";
-  mergeText(gst, "B22:E22", "AMOUNT OF TAX CHARGED");
-  setMoney(gst, 22, 6, totals.gst);
-  gst.getCell(23, 1).value = "E";
-  mergeText(gst, "B23:E23", "Total ( A+D)");
-  setMoney(gst, 23, 6, totals.gross);
-  gst.getCell(24, 1).value = "Net  Amount";
-  mergeText(gst, "B24:E24", "");
-  setMoney(gst, 24, 6, totals.gross);
-  gst.getCell(25, 1).value = "Net Amount in Words : ";
-  mergeText(gst, "B25:F25", totals.amountInWords, { bold: true });
-  gst.getCell(26, 1).value = `For ${(contract.contractor_name ?? "").replace(/^M\/s\.?\s*/i, "")}`;
-  styleRange(gst, 26, 1, 26, 6, { bold: true });
-  gst.getCell(27, 1).value = "AUTHORISED SIGNATORY (with stamp and date)";
-  styleRange(gst, 19, 1, 25, 6, { border: true });
-  gst.pageSetup = { orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
+  rebuildPrintAbstract({
+    sheet: abs,
+    contract,
+    bill,
+    model,
+    totals,
+    aopInvoice,
+    isPe,
+  });
 
   /* ---------------------------------------------------------------- */
   /* Claims register                                                   */
   /* ---------------------------------------------------------------- */
-  const claims = wb.addWorksheet("Claims", { properties: { defaultRowHeight: 18 } });
-  claims.columns = [{ width: 18 }, { width: 12 }, { width: 40 }, { width: 24 }, { width: 10 }, { width: 10 }, { width: 10 }, { width: 12 }, { width: 14 }];
-  mergeText(claims, "A1:I1", `${bill.ra_no} · Claims register${isDraft ? " (DRAFT)" : ""}`, { bold: true, size: 13, fill: COLORS.navy, color: COLORS.white });
+  const usedNames = new Set(wb.worksheets.map((w) => w.name.toLowerCase()));
+  const claims = wb.addWorksheet(sanitizeSheetName("Claims", usedNames), {
+    properties: { defaultRowHeight: 18 },
+  });
+  claims.columns = [
+    { width: 18 },
+    { width: 12 },
+    { width: 40 },
+    { width: 24 },
+    { width: 10 },
+    { width: 10 },
+    { width: 10 },
+    { width: 12 },
+    { width: 14 },
+  ];
+  mergeText(claims, "A1:I1", `${bill.ra_no} · Claims register${isDraft ? " (DRAFT)" : ""}`, {
+    bold: true,
+    size: 13,
+    fill: COLORS.navy,
+    color: COLORS.white,
+  });
   const claimHead = ["Site", "Item", "Item Description", "Stage", "%", "Date", "Qty", "Rate", "Amount"];
   claimHead.forEach((h, i) => (claims.getCell(3, i + 1).value = h));
-  styleRange(claims, 3, 1, 3, 9, { bold: true, fill: COLORS.lightBlue, border: true, align: "center" });
+  styleRange(claims, 3, 1, 3, 9, {
+    bold: true,
+    fill: COLORS.lightBlue,
+    border: true,
+    align: "center",
+  });
   let cr = 4;
   const billClaims = claimLines.filter((c) => c.bill_id === bill.id);
   for (const c of billClaims) {
     const e = entryById.get(c.entry_id);
     const item = itemById.get(c.item_id);
     const st = stageById.get(c.stage_id);
-    const site = c.location_id ? siteAliasMap.get(c.location_id) ?? locName.get(c.location_id) ?? "Site" : "—";
+    const site = c.location_id
+      ? siteAliasMap.get(c.location_id) ?? locName.get(c.location_id) ?? "Site"
+      : "—";
     claims.getCell(cr, 1).value = site;
     claims.getCell(cr, 2).value = item?.code ?? "";
     claims.getCell(cr, 3).value = item?.title ?? "";
@@ -572,14 +976,36 @@ export async function buildBillingWorkbook(args: BuildBillingWorkbookArgs): Prom
   /* ---------------------------------------------------------------- */
   /* Document index                                                    */
   /* ---------------------------------------------------------------- */
-  const docSheet = wb.addWorksheet("Documents", { properties: { defaultRowHeight: 18 } });
-  docSheet.columns = [{ width: 8 }, { width: 34 }, { width: 24 }, { width: 14 }, { width: 26 }, { width: 26 }, { width: 14 }];
-  mergeText(docSheet, "A1:G1", `${bill.ra_no} · Required supporting documents${isDraft ? " (DRAFT)" : ""}`, { bold: true, size: 13, fill: COLORS.navy, color: COLORS.white });
+  const docSheet = wb.addWorksheet(sanitizeSheetName("Documents", usedNames), {
+    properties: { defaultRowHeight: 18 },
+  });
+  docSheet.columns = [
+    { width: 8 },
+    { width: 34 },
+    { width: 24 },
+    { width: 14 },
+    { width: 26 },
+    { width: 26 },
+    { width: 14 },
+  ];
+  mergeText(docSheet, "A1:G1", `${bill.ra_no} · Required supporting documents${isDraft ? " (DRAFT)" : ""}`, {
+    bold: true,
+    size: 13,
+    fill: COLORS.navy,
+    color: COLORS.white,
+  });
   const dHead = ["#", "Document", "Site", "Item", "Flat / Entry", "Status", "File"];
   dHead.forEach((h, i) => (docSheet.getCell(3, i + 1).value = h));
-  styleRange(docSheet, 3, 1, 3, 7, { bold: true, fill: COLORS.lightBlue, border: true, align: "center" });
+  styleRange(docSheet, 3, 1, 3, 7, {
+    bold: true,
+    fill: COLORS.lightBlue,
+    border: true,
+    align: "center",
+  });
   if (requiredDocs.length === 0) {
-    mergeText(docSheet, "A4:G4", "No documents required for the claimed items in this bill.", { border: true });
+    mergeText(docSheet, "A4:G4", "No documents required for the claimed items in this bill.", {
+      border: true,
+    });
   } else {
     requiredDocs.forEach((d, idx) => {
       const r = 4 + idx;
@@ -593,11 +1019,12 @@ export async function buildBillingWorkbook(args: BuildBillingWorkbookArgs): Prom
           ? "Linked from app GAIL form"
           : "Attached"
         : "MISSING";
-      docSheet.getCell(r, 7).value = d.doc?.file_name ?? (d.source === "app_form" ? "Form scan in app" : "");
+      docSheet.getCell(r, 7).value =
+        d.doc?.file_name ?? (d.source === "app_form" ? "Form scan in app" : "");
       styleRange(docSheet, r, 1, r, 7, {
         border: true,
         wrap: true,
-        fill: d.satisfied ? undefined : COLORS.amber,
+        fill: d.satisfied ? undefined : "FFFFF2CC",
       });
     });
     const tr = 4 + requiredDocs.length;
@@ -607,134 +1034,26 @@ export async function buildBillingWorkbook(args: BuildBillingWorkbookArgs): Prom
   }
 
   /* ---------------------------------------------------------------- */
-  /* Measurement sheets for claimed items                              */
+  /* Measurement sheets for claimed items (template-style with logos) */
   /* ---------------------------------------------------------------- */
-  const usedNames = new Set(wb.worksheets.map((w) => w.name.toLowerCase()));
   const claimedItemIds = [...new Set(billClaims.map((c) => c.item_id))];
   for (const itemId of claimedItemIds) {
     const item = itemById.get(itemId);
     if (!item) continue;
     const itemClaims = billClaims.filter((c) => c.item_id === itemId);
-    const entryIds = [...new Set(itemClaims.map((c) => c.entry_id))];
-    const itemEntries = entryIds.map((id) => entryById.get(id)).filter(Boolean) as BillingWorkEntry[];
-    if (itemEntries.length === 0) continue;
-    const flatRows: { row: FlatDetailRow; entry: BillingWorkEntry }[] = [];
-    const manualRows: BillingWorkEntry[] = [];
-    for (const e of itemEntries) {
-      const rows = e.details?.rows ?? [];
-      if (rows.length > 0) {
-        for (const row of rows) flatRows.push({ row, entry: e });
-      } else {
-        manualRows.push(e);
-      }
-    }
-    const sheet = wb.addWorksheet(sanitizeSheetName(`MS ${item.code}`, usedNames), {
-      properties: { defaultRowHeight: 18 },
+    addMeasurementSheet({
+      wb,
+      usedNames,
+      contract,
+      bill,
+      item,
+      itemClaims,
+      entryById,
+      siteAliasMap,
+      locName,
+      logos,
+      periodText,
     });
-    const flatMode = flatRows.length > 0;
-    sheet.columns = flatMode
-      ? [
-          { width: 6 },
-          { width: 26 },
-          { width: 26 },
-          { width: 12 },
-          { width: 13 },
-          { width: 12 },
-          { width: 15 },
-          { width: 16 },
-          { width: 14 },
-          { width: 9 },
-          { width: 18 },
-        ]
-      : [{ width: 6 }, { width: 30 }, { width: 26 }, { width: 13 }, { width: 12 }, { width: 9 }, { width: 28 }];
-
-    mergeText(sheet, flatMode ? "A1:K1" : "A1:G1", "MEASUREMENT SHEET", { bold: true, size: 14, align: "center" });
-    mergeText(sheet, flatMode ? "A2:K2" : "A2:G2", `SOR ITEM NO: ${item.code}`, { bold: true, align: "center" });
-    mergeText(sheet, flatMode ? "A3:K3" : "A3:G3", item.title, { bold: true, align: "center", wrap: true });
-    mergeText(sheet, flatMode ? "A4:K4" : "A4:G4", contract.project_name ?? "");
-    mergeText(sheet, flatMode ? "A5:K5" : "A5:G5", `CLIENT: ${contract.client_name ?? "GAIL Gas Limited"}   |   ${bill.ra_no}   |   ${periodText}`);
-    mergeText(sheet, flatMode ? "A6:K6" : "A6:G6", `CONSULTANT: ${contract.consultant_name ?? "M/s Resonance Energy Pvt Ltd"}   |   CONTRACTOR: ${contract.contractor_name ?? ""}`);
-    mergeText(sheet, flatMode ? "A7:K7" : "A7:G7", contract.loa_text ?? "");
-    const headerRow = 9;
-    if (flatMode) {
-      const h = [
-        "S. No.",
-        "Address",
-        "Inspection report No.",
-        "House No.",
-        "Date",
-        item.flat_source === "gi_length" || item.flat_source === "mlc_length" ? "Length (m)" : "Qty",
-        "BP No.",
-        "Meter No.",
-        "Meter Make",
-        "LHS/RHS",
-        "Remark",
-      ];
-      h.forEach((x, i) => (sheet.getCell(headerRow, i + 1).value = x));
-      styleRange(sheet, headerRow, 1, headerRow, 11, { bold: true, fill: COLORS.lightBlue, border: true, align: "center", wrap: true });
-      let sr = headerRow + 1;
-      let total = 0;
-      flatRows.forEach(({ row, entry }, idx) => {
-        sheet.getCell(sr, 1).value = idx + 1;
-        sheet.getCell(sr, 2).value = row.address ?? siteAliasMap.get(entry.location_id ?? "") ?? locName.get(entry.location_id ?? "") ?? "";
-        sheet.getCell(sr, 3).value = row.inspection_report_no ?? entry.inspection_report_no ?? "";
-        sheet.getCell(sr, 4).value = row.house_no;
-        sheet.getCell(sr, 5).value = prettyDate(row.date ?? entry.work_date);
-        const q = sheet.getCell(sr, 6);
-        q.value = num(row.qty);
-        q.numFmt = "#,##0.000";
-        total += num(row.qty);
-        sheet.getCell(sr, 7).value = row.bp_no ?? "";
-        sheet.getCell(sr, 8).value = row.meter_no ?? "";
-        sheet.getCell(sr, 9).value = row.meter_make ?? "";
-        sheet.getCell(sr, 10).value = row.meter_side ?? "";
-        sheet.getCell(sr, 11).value = entry.remarks ?? "";
-        styleRange(sheet, sr, 1, sr, 11, { border: true, wrap: true });
-        sr++;
-      });
-      sheet.getCell(sr, 4).value = "Total";
-      const tQ = sheet.getCell(sr, 6);
-      tQ.value = total;
-      tQ.numFmt = "#,##0.000";
-      styleRange(sheet, sr, 1, sr, 11, { bold: true, fill: COLORS.lightGray, border: true });
-      mergeText(sheet, `A${sr + 2}:K${sr + 2}`, "Certified that the work is done as per drawings, specifications and approved deviations.");
-      sheet.getCell(sr + 4, 1).value = "Contractor";
-      sheet.getCell(sr + 4, 5).value = "Consultant";
-      sheet.getCell(sr + 4, 9).value = "For GAIL Gas Limited";
-      styleRange(sheet, sr + 4, 1, sr + 4, 11, { bold: true });
-      sheet.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1 };
-    } else {
-      const h = ["S. No.", "Address", "Inspection Report No.", "Date", "Quantity", "UOM", "Remarks"];
-      h.forEach((x, i) => (sheet.getCell(headerRow, i + 1).value = x));
-      styleRange(sheet, headerRow, 1, headerRow, 7, { bold: true, fill: COLORS.lightBlue, border: true, align: "center", wrap: true });
-      let sr = headerRow + 1;
-      let total = 0;
-      manualRows.forEach((e, idx) => {
-        sheet.getCell(sr, 1).value = idx + 1;
-        sheet.getCell(sr, 2).value = siteAliasMap.get(e.location_id ?? "") ?? locName.get(e.location_id ?? "") ?? "";
-        sheet.getCell(sr, 3).value = e.inspection_report_no ?? "";
-        sheet.getCell(sr, 4).value = prettyDate(e.work_date);
-        const q = sheet.getCell(sr, 5);
-        q.value = num(e.qty);
-        q.numFmt = "#,##0.000";
-        total += num(e.qty);
-        sheet.getCell(sr, 6).value = e.uom ?? item.uom ?? "";
-        sheet.getCell(sr, 7).value = e.remarks ?? "";
-        styleRange(sheet, sr, 1, sr, 7, { border: true, wrap: true });
-        sr++;
-      });
-      sheet.getCell(sr, 4).value = "Total";
-      const tQ = sheet.getCell(sr, 5);
-      tQ.value = total;
-      tQ.numFmt = "#,##0.000";
-      styleRange(sheet, sr, 1, sr, 7, { bold: true, fill: COLORS.lightGray, border: true });
-      mergeText(sheet, `A${sr + 2}:G${sr + 2}`, "Certified that the work is done as per drawings, specifications and approved deviations.");
-      sheet.getCell(sr + 4, 1).value = "Contractor";
-      sheet.getCell(sr + 4, 4).value = "Consultant";
-      sheet.getCell(sr + 4, 7).value = "For GAIL Gas Limited";
-      styleRange(sheet, sr + 4, 1, sr + 4, 7, { bold: true });
-      sheet.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1 };
-    }
   }
 
   const buffer = await wb.xlsx.writeBuffer();
@@ -746,9 +1065,4 @@ export async function buildBillingWorkbook(args: BuildBillingWorkbookArgs): Prom
 export function billingWorkbookName(contract: BillingContract, bill: BillingBill): string {
   const tag = bill.status === "open" || bill.status === "ready" ? "DRAFT" : "FINAL";
   return `${bill.ra_no}_${contract.work_type}_${tag}_${new Date().toISOString().slice(0, 10)}.xlsx`;
-}
-
-/** Short text summary used by tests / tips. */
-export function moneySummary(v: number): string {
-  return `${inr(v)} (${plainMoney(v)})`;
 }
