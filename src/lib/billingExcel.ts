@@ -13,6 +13,7 @@ import type {
   RequiredDoc,
 } from "./billing";
 import { docTypeLabel, num, prettyDate } from "./billing";
+import { trackerKey, type SahajFlatRow, type SahajTrackerRow } from "./sahajFlats";
 
 type ExcelJSModule = typeof import("exceljs");
 type Workbook = import("exceljs").Workbook;
@@ -844,10 +845,15 @@ export interface BuildBillingWorkbookArgs {
   siteAliases: BillingSiteAlias[];
   requiredDocs: RequiredDoc[];
   entriesMeta?: Record<string, unknown>;
+  sahaj?: {
+    flats: SahajFlatRow[];
+    assignedBps: string[];
+    tracker: SahajTrackerRow[];
+  };
 }
 
 export async function buildBillingWorkbook(args: BuildBillingWorkbookArgs): Promise<Blob> {
-  const { contract, bill, model, allItems, allStages, entries, claimLines, requiredDocs } = args;
+  const { contract, bill, model, allItems, allStages, entries, claimLines, requiredDocs, sahaj } = args;
   const { totals } = model;
   const isDraft = bill.status === "open" || bill.status === "ready";
   const ckey = contract.key;
@@ -1032,6 +1038,112 @@ export async function buildBillingWorkbook(args: BuildBillingWorkbookArgs): Prom
     docSheet.getCell(tr + 1, 2).value = `Attached ${attached} of ${requiredDocs.length} required documents`;
     styleRange(docSheet, tr + 1, 1, tr + 1, 7, { bold: true });
   }
+
+  /* ---------------------------------------------------------------- */
+  /* Sahaj tracker sheet (flats in this bill)                          */
+  /* ---------------------------------------------------------------- */
+  const sahajSheet = wb.addWorksheet(sanitizeSheetName("Sahaj_Tracker", usedNames), {
+    properties: { defaultRowHeight: 18 },
+  });
+  sahajSheet.columns = [
+    { width: 22 },
+    { width: 16 },
+    { width: 14 },
+    { width: 24 },
+    { width: 16 },
+    { width: 12 },
+    { width: 12 },
+    { width: 13 },
+    { width: 18 },
+    { width: 18 },
+    { width: 11 },
+    { width: 13 },
+    { width: 13 },
+    { width: 15 },
+    { width: 28 },
+  ];
+  mergeText(
+    sahajSheet,
+    "A1:O1",
+    `${bill.ra_no} · Sahaj upload tracker${isDraft ? " (DRAFT)" : ""}`,
+    { bold: true, size: 13, fill: COLORS.navy, color: COLORS.white },
+  );
+  const shHead = [
+    "Site",
+    "BP No",
+    "Flat",
+    "Consumer",
+    "Meter No",
+    "Meter photo",
+    "JMR scan",
+    "BP assigned",
+    "Meter details",
+    "Meter photo sent",
+    "GI ready",
+    "RFC mail",
+    "RFC approved",
+    "JMR uploaded",
+    "Notes / pending",
+  ];
+  shHead.forEach((h, i) => (sahajSheet.getCell(3, i + 1).value = h));
+  styleRange(sahajSheet, 3, 1, 3, 15, {
+    bold: true,
+    fill: COLORS.lightBlue,
+    border: true,
+    align: "center",
+    wrap: true,
+  });
+  const shFlats = sahaj?.flats ?? [];
+  const assignedSet = new Set((sahaj?.assignedBps ?? []).map((b) => String(b).trim()));
+  const trackerMap = new Map(
+    (sahaj?.tracker ?? []).map((t) => [trackerKey(t.location_id, t.flat_number ?? ""), t]),
+  );
+  if (shFlats.length === 0) {
+    mergeText(sahajSheet, "A4:H4", "No flats found in this bill.", { border: true });
+  } else {
+    shFlats.forEach((f, idx) => {
+      const r = 4 + idx;
+      const t = trackerMap.get(trackerKey(f.locationId, f.flatNumber));
+      const assigned = !!f.bpNumber && assignedSet.has(f.bpNumber);
+      const yes = (v: boolean) => (v ? "Yes" : "No");
+      const vals = [
+        f.siteName,
+        f.bpNumber || "MISSING",
+        f.flatNumber,
+        f.consumerName,
+        f.meterNumber,
+        f.meterPhotoPath ? "Available" : "Missing",
+        f.formPhotoPath ? "Available" : "Missing",
+        yes(assigned),
+        yes(!!t?.meter_details_done),
+        yes(!!t?.meter_photo_uploaded),
+        yes(!!t?.gi_ready),
+        yes(!!t?.rfc_mail_sent),
+        yes(!!t?.rfc_approved),
+        yes(!!t?.gail_form_uploaded),
+        "",
+      ];
+      const pending: string[] = [];
+      if (!assigned) pending.push("BP not assigned");
+      if (!f.bpNumber) pending.push("BP number missing");
+      if (!f.meterPhotoPath) pending.push("Meter photo missing in app");
+      if (!f.formPhotoPath) pending.push("JMR scan missing in app");
+      if (!t?.gail_form_uploaded) pending.push("JMR upload pending");
+      vals[14] = pending.join("; ");
+      vals.forEach((v, ci) => (sahajSheet.getCell(r, ci + 1).value = v));
+      const rowFill = !assigned || !f.bpNumber
+        ? "FFFFF2CC"
+        : t?.gail_form_uploaded && t?.rfc_approved
+          ? "FFE2EFDA"
+          : undefined;
+      styleRange(sahajSheet, r, 1, r, 15, {
+        border: true,
+        wrap: true,
+        fill: rowFill,
+      });
+    });
+  }
+  sahajSheet.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1 };
 
   /* ---------------------------------------------------------------- */
   /* Measurement sheets for claimed items (template-style with logos) */

@@ -51,6 +51,7 @@ export function BillView({
   onDownloadExcel,
   onDownloadPdf,
   onDownloadZip,
+  onDownloadSahaj,
   onAddWork,
   busy,
   error,
@@ -77,6 +78,7 @@ export function BillView({
   onDownloadExcel: () => void;
   onDownloadPdf: () => void;
   onDownloadZip: () => void;
+  onDownloadSahaj: () => void;
   onAddWork?: () => void;
   busy: string | null;
   error: string | null;
@@ -164,14 +166,28 @@ export function BillView({
             This view is reconstructed from the RA-01 baseline. The original printed workbook is
             kept untouched.
           </p>
-          <a
-            href={originalHref}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex rounded-xl bg-brand-700 px-4 py-2.5 text-xs font-semibold text-white active:bg-brand-800"
-          >
-            Download original RA-01 printed Excel
-          </a>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <a
+              href={originalHref}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center justify-center rounded-xl bg-brand-700 px-4 py-2.5 text-xs font-semibold text-white active:bg-brand-800"
+            >
+              Download original RA-01 printed Excel
+            </a>
+            <Button
+              variant="secondary"
+              onClick={onDownloadSahaj}
+              disabled={!!busy}
+              className="w-full py-2.5 text-xs"
+            >
+              {busy === "sahaj" ? "Building Sahaj ZIP…" : "Sahaj Upload ZIP (photos + JMR)"}
+            </Button>
+          </div>
+          <p className="text-[11px] leading-relaxed text-slate-400">
+            Sahaj ZIP has Meter_Photos/ and Scan_Forms/ folders named by BP number, flat and
+            consumer for this bill.
+          </p>
         </Card>
       ) : (
         <Card className="space-y-4 p-4">
@@ -185,6 +201,20 @@ export function BillView({
             <Button variant="secondary" onClick={onDownloadZip} disabled={!!busy} className="w-full py-2.5 text-xs">
               {busy === "zip" ? "Building ZIP…" : "Documents ZIP"}
             </Button>
+          </div>
+          <div className="space-y-1.5">
+            <Button
+              variant="secondary"
+              onClick={onDownloadSahaj}
+              disabled={!!busy}
+              className="w-full py-2.5 text-xs"
+            >
+              {busy === "sahaj" ? "Building Sahaj ZIP…" : "Sahaj Upload ZIP (Meter photos + JMR scans)"}
+            </Button>
+            <p className="text-center text-[11px] text-slate-400">
+              Folders: Meter_Photos/ and Scan_Forms/ · file names use BP number + flat + consumer ·
+              each file kept under 1.5 MB · INDEX.csv lists missing files.
+            </p>
           </div>
           {bill.status === "open" ? (
             <div className="space-y-3">

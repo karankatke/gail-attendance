@@ -5,6 +5,7 @@ import { PendingClaimModal } from "../components/billing/PendingClaimModal";
 import { DocUploadModal } from "../components/billing/DocUploadModal";
 import { BillView } from "../components/billing/BillView";
 import { BillingSiteCard } from "../components/billing/BillingSiteCard";
+import { SahajTracker } from "../components/billing/SahajTracker";
 import { useTable } from "../hooks/useTable";
 import { useAuth } from "../context/AuthContext";
 import { useBackLayer } from "../lib/back";
@@ -54,6 +55,12 @@ import {
   buildBillAnnexure,
 } from "../lib/billingAnnexure";
 import { billingWorkbookName, buildBillingWorkbook } from "../lib/billingExcel";
+import { buildSahajZip, sahajZipName } from "../lib/billingSahaj";
+import {
+  resolveBillFlats,
+  type SahajAssignment,
+  type SahajTrackerRow,
+} from "../lib/sahajFlats";
 import type { MeterRecord, SiteFlat, WorkLocation } from "../lib/types";
 
 function istToday(): string {
@@ -77,8 +84,19 @@ export function BillingPage() {
   const { rows: locations, loading: lLocations } = useTable<WorkLocation>("locations", { orderColumn: "name" });
   const { rows: flats, loading: lFlats } = useTable<SiteFlat>("site_flats");
   const { rows: records, loading: lRecords } = useTable<MeterRecord>("meter_records");
+  const {
+    rows: sahajAssignments,
+    loading: lSahajAssignments,
+    refetch: refetchSahajAssignments,
+  } = useTable<SahajAssignment>("sahaj_assignments");
+  const {
+    rows: sahajTracker,
+    loading: lSahajTracker,
+    refetch: refetchSahajTracker,
+  } = useTable<SahajTrackerRow>("sahaj_tracker");
 
   const [contractKey, setContractKey] = useState("amar_katke_lmc");
+  const [sahajOpen, setSahajOpen] = useState(false);
   const [viewBillId, setViewBillId] = useState<string | null>(null);
   const [quickAdd, setQuickAdd] = useState(false);
   const [quickAddSiteId, setQuickAddSiteId] = useState<string | null>(null);
@@ -96,6 +114,7 @@ export function BillingPage() {
   const autoTriedRef = useRef<Set<string>>(new Set());
 
   useBackLayer(!!viewBillId, () => setViewBillId(null));
+  useBackLayer(sahajOpen, () => setSahajOpen(false));
 
   useEffect(() => {
     let cancelled = false;
@@ -139,7 +158,12 @@ export function BillingPage() {
 
   const loading =
     lContracts || lItems || lStages || lOpening || lBills || lEntries || lClaims || lRules || lDocs ||
-    lOpeningRows || lAliases || lBillSites || lLocations || lFlats || lRecords || syncing;
+    lOpeningRows || lAliases || lBillSites || lLocations || lFlats || lRecords ||
+    lSahajAssignments || lSahajTracker || syncing;
+
+  const refreshSahaj = useCallback(async () => {
+    await Promise.all([refetchSahajAssignments(), refetchSahajTracker()]);
+  }, [refetchSahajAssignments, refetchSahajTracker]);
 
   const contractBills = useMemo(
     () =>
@@ -150,6 +174,39 @@ export function BillingPage() {
   );
   const openBill = contractBills.find((b) => b.status === "open") ?? null;
   const readyBills = contractBills.filter((b) => b.status === "ready").sort((a, b) => a.ra_seq - b.ra_seq);
+
+  const sahajForBill = useCallback(
+    (bill: BillingBill) => {
+      if (!contract) return undefined;
+      return {
+        flats: resolveBillFlats({
+          contract,
+          bill,
+          claimLines,
+          entries,
+          locations,
+          siteAliases,
+          flats,
+          records,
+          openingRows,
+        }),
+        assignedBps: sahajAssignments.map((a) => a.bp_number),
+        tracker: sahajTracker,
+      };
+    },
+    [
+      contract,
+      claimLines,
+      entries,
+      locations,
+      siteAliases,
+      flats,
+      records,
+      openingRows,
+      sahajAssignments,
+      sahajTracker,
+    ],
+  );
 
   const models = useMemo(() => {
     const map = new Map<string, BillModel>();
@@ -270,6 +327,7 @@ export function BillingPage() {
           locations,
           siteAliases,
           requiredDocs: docs,
+          sahaj: sahajForBill(target),
         });
         const name = billingWorkbookName(contract, target);
         const path = await uploadExportFile(contract.key, target, name, blob, blob.type);
@@ -283,7 +341,7 @@ export function BillingPage() {
     })();
   }, [
     contract, loading, autoRunning, readyBills, models, requiredDocsByBill, bills, items, stages,
-    entries, claimLines, locations, siteAliases, refetchBills,
+    entries, claimLines, locations, siteAliases, refetchBills, sahajForBill,
   ]);
 
   const selectedBill = viewBillId ? contractBills.find((b) => b.id === viewBillId) ?? null : null;
@@ -354,6 +412,7 @@ export function BillingPage() {
     locations,
     siteAliases,
     requiredDocs: requiredDocsByBill.get(bill.id) ?? [],
+    sahaj: sahajForBill(bill),
   });
 
   const downloadExcel = async (bill: BillingBill) => {
@@ -405,6 +464,45 @@ export function BillingPage() {
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not build the documents ZIP.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const downloadSahajZip = async (bill: BillingBill) => {
+    if (!contract || busy) return;
+    setBusy("sahaj");
+    setError(null);
+    setNotice(null);
+    try {
+      const rows = resolveBillFlats({
+        contract,
+        bill,
+        claimLines,
+        entries,
+        locations,
+        siteAliases,
+        flats,
+        records,
+        openingRows,
+      });
+      if (rows.length === 0) {
+        setError(
+          `No flats found in ${bill.ra_no}. The Sahaj ZIP includes only flat-based work in the bill.`,
+        );
+        return;
+      }
+      const res = await buildSahajZip(rows);
+      saveBlob(res.blob, sahajZipName(contract, bill));
+      const parts = [
+        `${res.included} file${res.included === 1 ? "" : "s"} included from ${res.totalFlats} flat${res.totalFlats === 1 ? "" : "s"}`,
+      ];
+      if (res.missingMeter) parts.push(`${res.missingMeter} meter photo${res.missingMeter === 1 ? "" : "s"} missing`);
+      if (res.missingForm) parts.push(`${res.missingForm} JMR scan${res.missingForm === 1 ? "" : "s"} missing`);
+      if (res.missingBp) parts.push(`${res.missingBp} BP number${res.missingBp === 1 ? "" : "s"} missing`);
+      setNotice(`Sahaj ZIP built: ${parts.join(" · ")}. Check INDEX.csv inside.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not build the Sahaj upload ZIP.");
     } finally {
       setBusy(null);
     }
@@ -880,6 +978,30 @@ export function BillingPage() {
     </div>
   );
 
+  if (sahajOpen) {
+    return (
+      <div className="space-y-4">
+        {error ? <p className="rounded-2xl bg-red-50 px-4 py-3 text-xs font-medium text-red-700 ring-1 ring-red-100">{error}</p> : null}
+        <SahajTracker
+          contract={contract}
+          bills={contractBills}
+          claimLines={claimLines}
+          entries={entries}
+          locations={locations}
+          siteAliases={siteAliases}
+          flats={flats}
+          records={records}
+          openingRows={openingRows}
+          assignments={sahajAssignments}
+          tracker={sahajTracker}
+          profileId={profile?.id ?? ""}
+          onRefresh={refreshSahaj}
+          onBack={() => setSahajOpen(false)}
+        />
+      </div>
+    );
+  }
+
   if (selectedBill && selectedModel) {
     return (
       <div className="space-y-4">
@@ -923,6 +1045,7 @@ export function BillingPage() {
           onDownloadExcel={() => void downloadExcel(selectedBill)}
           onDownloadPdf={() => void downloadAnnexure(selectedBill)}
           onDownloadZip={() => void downloadZip(selectedBill)}
+          onDownloadSahaj={() => void downloadSahajZip(selectedBill)}
           onAddWork={
             selectedBill.status === "open" || selectedBill.status === "ready"
               ? () => {
@@ -1029,6 +1152,25 @@ export function BillingPage() {
   return (
     <div className="space-y-4">
       {contractSwitch}
+      <button
+        type="button"
+        onClick={() => {
+          setNotice(null);
+          setError(null);
+          setSahajOpen(true);
+        }}
+        className="flex w-full items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3.5 text-left shadow-sm ring-1 ring-slate-200/70 transition active:bg-slate-50"
+      >
+        <span className="min-w-0">
+          <span className="block text-sm font-bold text-slate-900">Sahaj tracker</span>
+          <span className="mt-0.5 block text-xs text-slate-500">
+            BP allotment, meter photos & JMR upload status
+          </span>
+        </span>
+        <span className="shrink-0 rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700">
+          Open →
+        </span>
+      </button>
       {noticeBanner}
       {error ? <p className="rounded-2xl bg-red-50 px-4 py-3 text-xs font-medium text-red-700 ring-1 ring-red-100">{error}</p> : null}
 
