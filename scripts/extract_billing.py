@@ -19,7 +19,7 @@ import openpyxl
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 DOCS_RA1 = os.path.join(ROOT, "Docs", "RA1")
 LMC_PATH = os.path.join(DOCS_RA1, "AmarKatke_LMC_RA1_(8th Dec) (printed).xlsx")
-PE_PATH = os.path.join(DOCS_RA1, "AmarKatke_PE_RA1_(8thDec) (4) v2(Printed).xlsx")
+PE_PATH = os.path.join(DOCS_RA1, "AmarKatke_PE_RA1_(8thDec) (4) v3(Printed).xlsx")
 
 CONTRACTS = [
     ("amar_katke_lmc", "Amar Katke — LMC", "LMC", LMC_PATH),

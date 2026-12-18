@@ -54,6 +54,9 @@ export interface BillingItem {
   flat_source: "count" | "gi_length" | "mlc_length" | null;
   sort_order: number;
   active: boolean;
+  claim_timing?: string | null;
+  contract_end_qty?: number | null;
+  contract_end_note?: string | null;
 }
 
 export interface BillingStage {

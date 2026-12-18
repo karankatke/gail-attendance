@@ -201,7 +201,7 @@ export function BillingPage() {
   }, [contract, contractBills, rules, claimLines, entries, items, locations, documents, siteAliases, flats, records]);
 
   const pending = useMemo(() => {
-    if (!contract || !openBill) return [];
+    if (!contract) return [];
     return pendingStageClaims({
       contractKey: contract.key,
       entries,
@@ -209,8 +209,38 @@ export function BillingPage() {
       items,
       stages,
       openingStages,
-    }).sort((a, b) => b.potential - a.potential || a.item.code.localeCompare(b.item.code));
-  }, [contract, openBill, entries, claimLines, items, stages, openingStages]);
+    }).sort(
+      (a, b) =>
+        (a.item.sort_order ?? 0) - (b.item.sort_order ?? 0) ||
+        (a.stage.sort_order ?? 0) - (b.stage.sort_order ?? 0),
+    );
+  }, [contract, entries, claimLines, items, stages, openingStages]);
+
+  const deferredClaims = useMemo(() => {
+    if (!contract) return [];
+    return items
+      .filter(
+        (i) =>
+          i.contract_key === contract.key &&
+          i.claim_timing === "contract_end" &&
+          num(i.contract_end_qty) > 0,
+      )
+      .map((item) => {
+        const itemStages = stages
+          .filter((s) => s.item_id === item.id && s.active !== false)
+          .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+        const qty = num(item.contract_end_qty);
+        const amount = itemStages.reduce((sum, s) => sum + qty * num(s.payable_rate), 0);
+        return {
+          item,
+          stages: itemStages,
+          qty,
+          amount,
+          note: item.contract_end_note ?? "",
+        };
+      })
+      .sort((a, b) => (a.item.sort_order ?? 0) - (b.item.sort_order ?? 0));
+  }, [contract, items, stages]);
 
   // When a period closes, the ready bill's draft workbook is built automatically
   // in the background the first time the owner opens Billing (or immediately
@@ -281,10 +311,6 @@ export function BillingPage() {
     () => (openBill ? sitesForBill(openBill.id) : []),
     [openBill, sitesForBill],
   );
-  const openBillSiteIdSet = useMemo(
-    () => new Set(openBillSites.map((s) => s.location_id)),
-    [openBillSites],
-  );
   const quickAddBill =
     (quickAddBillId ? contractBills.find((b) => b.id === quickAddBillId) : null) ?? openBill ?? null;
   const sitePickerBill = sitePickerBillId
@@ -316,14 +342,6 @@ export function BillingPage() {
     }
     return map;
   }, [contract, locations, siteAliases, items, stages, flats, records, openingRows, entries]);
-  const baselinePending = pending.filter((pc) => pc.entry.source === "baseline");
-  const newPending = pending.filter(
-    (pc) =>
-      pc.entry.source !== "baseline" &&
-      !!pc.entry.location_id &&
-      openBillSiteIdSet.has(pc.entry.location_id),
-  );
-
   const buildModelArgs = (bill: BillingBill) => ({
     contract: contract!,
     bill,
@@ -715,53 +733,117 @@ export function BillingPage() {
     );
   };
 
-  const pendingSection = (title: string, list: PendingStageClaim[]) => {
-    if (list.length === 0) return null;
-    const claimable = list.filter((pc) => !pc.stage.is_retention);
-    const held = list.filter((pc) => pc.stage.is_retention);
+  const pendingRegister = () => {
+    const claimable = pending.filter((pc) => !pc.stage.is_retention);
+    const held = pending.filter((pc) => pc.stage.is_retention);
     const claimableAmt = claimable.reduce((s, p) => s + p.potential, 0);
     const heldAmt = held.reduce((s, p) => s + p.potential, 0);
-    const total = claimableAmt + heldAmt;
+    const deferredAmt = deferredClaims.reduce((s, d) => s + d.amount, 0);
+    const total = claimableAmt + heldAmt + deferredAmt;
+    const totalLines = claimable.length + held.length + deferredClaims.length;
+    const summaryParts = [
+      `${inr(total)} pending`,
+      claimableAmt > 0
+        ? `${inr(claimableAmt)} claimable now`
+        : "Nothing claimable now",
+      heldAmt > 0 ? `${inr(heldAmt)} held back` : null,
+      deferredAmt > 0 ? `${inr(deferredAmt)} deferred to contract end` : null,
+    ].filter(Boolean);
     return (
       <CollapsibleCard
-        key={title}
-        title={title}
-        subtitle={`${inr(total)} pending · ${
-          claimableAmt > 0 ? `${inr(claimableAmt)} claimable now` : "Nothing claimable now"
-        }${heldAmt > 0 ? ` · ${inr(heldAmt)} held back` : ""}`}
-        badge={`${list.length} stage${list.length === 1 ? "" : "s"}`}
+        title="Pending claims — contract end"
+        subtitle={summaryParts.join(" · ")}
+        badge={`${totalLines} line${totalLines === 1 ? "" : "s"}`}
         leading={
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-xs font-bold text-amber-700">
             ₹
           </span>
         }
       >
-        <div className="space-y-4">
-          {claimable.length > 0 ? (
-            <div className="space-y-2">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-700">
-                Claimable now · {inr(claimableAmt)}
-              </p>
-              {claimable.map((pc) => pendingRow(pc, false))}
-            </div>
-          ) : (
-            <p className="rounded-2xl bg-slate-50 px-4 py-3 text-xs text-slate-400">
-              No claimable non-retention stages pending.
+        {totalLines === 0 ? (
+          <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-8 text-center">
+            <p className="text-sm font-semibold text-slate-500">Nothing pending</p>
+            <p className="mt-1 text-xs text-slate-400">
+              No unclaimed stages, retention or deferred items for this contract.
             </p>
-          )}
-          {held.length > 0 ? (
-            <div className="space-y-2 border-t border-slate-100 pt-4">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-amber-700">
-                Held back — last % · {inr(heldAmt)}
-              </p>
-              <p className="text-xs text-slate-400">
-                Normally retained until contract completion. Use Claim anyway only if you want to
-                claim it deliberately.
-              </p>
-              {held.map((pc) => pendingRow(pc, true))}
-            </div>
-          ) : null}
-        </div>
+          </div>
+        ) : (
+          <div className="space-y-5">
+            {deferredClaims.length > 0 ? (
+              <div className="space-y-2">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-violet-700">
+                  Deferred to contract end · {inr(deferredAmt)} expected
+                </p>
+                <p className="text-xs leading-relaxed text-slate-400">
+                  Keep these in view so they are claimed when the contract is closed. They are not
+                  included in regular draft bills.
+                </p>
+                {deferredClaims.map((d) => (
+                  <div
+                    key={d.item.id}
+                    className="rounded-2xl border border-violet-200 bg-violet-50/50 p-4"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-violet-950">
+                          {d.item.code} · {shortTitle(d.item)}
+                        </p>
+                        <p className="mt-1 text-xs leading-relaxed text-violet-800">
+                          {d.note || "Claim at the end of the contract."}
+                        </p>
+                        <p className="mt-1 text-[11px] text-violet-700/80">
+                          {d.stages.map((s) => s.percent_label).join(" + ")} stages ·{" "}
+                          {plainMoney(d.qty, d.qty % 1 === 0 ? 0 : 3)} {d.item.uom ?? ""}
+                        </p>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <span className="inline-flex rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-violet-700 ring-1 ring-violet-200">
+                          At contract end
+                        </span>
+                        <p className="mt-1.5 text-sm font-bold tabular-nums text-violet-950">
+                          {inr(d.amount)}
+                        </p>
+                        <p className="text-[10px] text-violet-700/70">expected</p>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+
+            {held.length > 0 ? (
+              <div
+                className={`space-y-2 ${
+                  deferredClaims.length > 0 ? "border-t border-slate-100 pt-4" : ""
+                }`}
+              >
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-amber-700">
+                  Held back — retention (last %) · {inr(heldAmt)}
+                </p>
+                <p className="text-xs leading-relaxed text-slate-400">
+                  Normally paid at contract completion. Kept here so nothing is forgotten; use
+                  Claim anyway only if you need to claim it now.
+                </p>
+                {held.map((pc) => pendingRow(pc, true))}
+              </div>
+            ) : null}
+
+            {claimable.length > 0 ? (
+              <div
+                className={`space-y-2 ${
+                  deferredClaims.length > 0 || held.length > 0
+                    ? "border-t border-slate-100 pt-4"
+                    : ""
+                }`}
+              >
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-700">
+                  Other unclaimed stages · {inr(claimableAmt)} claimable now
+                </p>
+                {claimable.map((pc) => pendingRow(pc, false))}
+              </div>
+            ) : null}
+          </div>
+        )}
       </CollapsibleCard>
     );
   };
@@ -1083,8 +1165,7 @@ export function BillingPage() {
         <Empty title="No open draft" hint="Billing sync did not find an open bill." />
       )}
 
-      {pendingSection("Pending from RA-01", baselinePending)}
-      {pendingSection("Pending from new work", newPending)}
+      {pendingRegister()}
 
       <CollapsibleCard
         title="Bill history"

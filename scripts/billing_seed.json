@@ -38,12 +38,12 @@
    "project_name": "Project: Hiring of Contractor for PE Laying Works at GAIL Gas CGD Network at Bengaluru (Urban & Rural; 4.01) through Work-in Method",
    "pan_no": "APIPK4063Q",
    "loa_text": "LOA NO:GAILGas/WALKIN/3/5600008537/26-27/24/33 Dated:16.07.2026",
-   "opening_contract_value": 312344.8130000001,
-   "opening_taxable": 293491.88835000014,
-   "opening_gst": 52828.539903000026,
-   "opening_gross": 346320.42825300014,
-   "opening_deductions": 12267.960933030005,
-   "opening_net": 334052.46731997014,
+   "opening_contract_value": 280061.46300000005,
+   "opening_taxable": 264370.21235000005,
+   "opening_gst": 47586.63822300001,
+   "opening_gross": 311956.85057300003,
+   "opening_deductions": 11050.674876230001,
+   "opening_net": 300906.17569677,
    "client_name": "GAIL Gas Limited",
    "consultant_name": "M/s Resonance Energy Pvt Ltd",
    "contractor_sign_name": "Subhash Katke",
@@ -782,7 +782,7 @@
    "base_rate": 10316.71,
    "flat_source": null,
    "sort_order": 0,
-   "opening_measured_qty": 3.0
+   "opening_measured_qty": 0.0
   },
   {
    "contract_key": "amar_katke_pe",
@@ -842,7 +842,7 @@
    "base_rate": 666.61,
    "flat_source": null,
    "sort_order": 5,
-   "opening_measured_qty": 2.0
+   "opening_measured_qty": 0.0
   },
   {
    "contract_key": "amar_katke_pe",
@@ -4573,9 +4573,9 @@
    "payable_rate": 9285.038999999999,
    "aop_row": 11,
    "sort_order": 0,
-   "opening_claimed_qty": 3.0,
-   "opening_claimed_amount": 27855.117,
-   "opening_measured_qty": 3.0
+   "opening_claimed_qty": 0.0,
+   "opening_claimed_amount": 0.0,
+   "opening_measured_qty": 0.0
   },
   {
    "contract_key": "amar_katke_pe",
@@ -4592,7 +4592,7 @@
    "sort_order": 1,
    "opening_claimed_qty": 0.0,
    "opening_claimed_amount": 0.0,
-   "opening_measured_qty": 3.0
+   "opening_measured_qty": 0.0
   },
   {
    "contract_key": "amar_katke_pe",
@@ -4879,9 +4879,9 @@
    "payable_rate": 499.9575,
    "aop_row": 55,
    "sort_order": 0,
-   "opening_claimed_qty": 2.0,
-   "opening_claimed_amount": 999.915,
-   "opening_measured_qty": 2.0
+   "opening_claimed_qty": 0.0,
+   "opening_claimed_amount": 0.0,
+   "opening_measured_qty": 0.0
   },
   {
    "contract_key": "amar_katke_pe",
@@ -4896,9 +4896,9 @@
    "payable_rate": 133.322,
    "aop_row": 56,
    "sort_order": 1,
-   "opening_claimed_qty": 2.0,
-   "opening_claimed_amount": 266.644,
-   "opening_measured_qty": 2.0
+   "opening_claimed_qty": 0.0,
+   "opening_claimed_amount": 0.0,
+   "opening_measured_qty": 0.0
   },
   {
    "contract_key": "amar_katke_pe",
@@ -4915,7 +4915,7 @@
    "sort_order": 2,
    "opening_claimed_qty": 0.0,
    "opening_claimed_amount": 0.0,
-   "opening_measured_qty": 2.0
+   "opening_measured_qty": 0.0
   },
   {
    "contract_key": "amar_katke_pe",
@@ -12096,66 +12096,6 @@
   },
   {
    "contract_key": "amar_katke_pe",
-   "item_code": "1.1",
-   "stage_code": "1.1(i)",
-   "site_alias": "Aditya Birla Factory",
-   "house_no": null,
-   "bp_no": null,
-   "meter_no": null,
-   "qty": 1.0,
-   "work_date": "2026-10-30",
-   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/001",
-   "row_data": {
-    "S.No.": "1",
-    "ADDRESS": "Aditya Birla Factory",
-    "Inspection Report No.": "AK/BLR/GI/INV/NB/CO/001",
-    "Date": "2026-10-30 00:00:00",
-    "Survey": "1",
-    "BP NOS": "4000602082"
-   }
-  },
-  {
-   "contract_key": "amar_katke_pe",
-   "item_code": "1.1",
-   "stage_code": "1.1(i)",
-   "site_alias": "Rail wheel factory - Canteen",
-   "house_no": null,
-   "bp_no": null,
-   "meter_no": null,
-   "qty": 1.0,
-   "work_date": "2026-10-30",
-   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/002",
-   "row_data": {
-    "S.No.": "2",
-    "ADDRESS": "Rail wheel factory - Canteen",
-    "Inspection Report No.": "AK/BLR/GI/INV/NB/CO/002",
-    "Date": "2026-10-30 00:00:00",
-    "Survey": "1",
-    "BP NOS": "4000602563"
-   }
-  },
-  {
-   "contract_key": "amar_katke_pe",
-   "item_code": "1.1",
-   "stage_code": "1.1(i)",
-   "site_alias": "Rail Wheel factory - Quarters",
-   "house_no": null,
-   "bp_no": null,
-   "meter_no": null,
-   "qty": 1.0,
-   "work_date": "2026-10-30",
-   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/004",
-   "row_data": {
-    "S.No.": "3",
-    "ADDRESS": "Rail Wheel factory - Quarters",
-    "Inspection Report No.": "AK/BLR/GI/INV/NB/CO/004",
-    "Date": "2026-10-30 00:00:00",
-    "Survey": "1",
-    "BP NOS": ""
-   }
-  },
-  {
-   "contract_key": "amar_katke_pe",
    "item_code": "2.1.2",
    "stage_code": "2.1.2(i)",
    "site_alias": "Rail wheel factory - Canteen",
@@ -12252,46 +12192,6 @@
     "Laying Date": "2026-11-20 00:00:00",
     "MDPE Pipe 63mm": "65",
     "REMARKS": ""
-   }
-  },
-  {
-   "contract_key": "amar_katke_pe",
-   "item_code": "3.2.2",
-   "stage_code": "3.2.2 (i)",
-   "site_alias": "Aditya Birla Factory",
-   "house_no": null,
-   "bp_no": null,
-   "meter_no": null,
-   "qty": 1.0,
-   "work_date": "2026-11-20",
-   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/001",
-   "row_data": {
-    "S.No.": "1",
-    "ADDRESS": "Aditya Birla Factory",
-    "Inspection Report No.": "AK/BLR/GI/INV/NB/CO/001",
-    "Date": "2026-11-20 00:00:00",
-    "GI sleeve 4'' NB(Mtr)": "1",
-    "Remark": ""
-   }
-  },
-  {
-   "contract_key": "amar_katke_pe",
-   "item_code": "3.2.2",
-   "stage_code": "3.2.2 (i)",
-   "site_alias": "Rail wheel factory - Canteen",
-   "house_no": null,
-   "bp_no": null,
-   "meter_no": null,
-   "qty": 1.0,
-   "work_date": "2026-11-20",
-   "inspection_report_no": "AK/BLR/GI/INV/NB/CO/002",
-   "row_data": {
-    "S.No.": "2",
-    "ADDRESS": "Rail wheel factory - Canteen",
-    "Inspection Report No.": "AK/BLR/GI/INV/NB/CO/002",
-    "Date": "2026-11-20 00:00:00",
-    "GI sleeve 4'' NB(Mtr)": "1",
-    "Remark": ""
    }
   },
   {
